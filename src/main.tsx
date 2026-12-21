@@ -1,6 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import '@fontsource-variable/readex-pro/full.css'
+import '@fontsource-variable/cairo/wght.css'
 import './index.css'
 import App from './App.tsx'
 import ar from './content/ar'
