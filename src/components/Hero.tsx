@@ -14,10 +14,10 @@ export default function Hero({ t }: { t: Content }) {
           </h1>
           <p className="hero-lead">{h.lead}</p>
           <div className="hero-actions">
-            <PillLink href="#projects" dir={t.dir}>
+            <PillLink href={h.primaryHref ?? '#projects'} dir={t.dir}>
               {h.primary}
             </PillLink>
-            <a className="text-link" href="#contact">
+            <a className="text-link" href={h.secondaryHref ?? '#contact'}>
               {h.secondary}
             </a>
           </div>
@@ -36,13 +36,13 @@ export default function Hero({ t }: { t: Content }) {
 
         <div className="hero-media">
           <figure className="hero-photo hero-photo-worker">
-            <img src="/images/worker.jpg" alt={h.photoAlts.worker} width="250" height="560" fetchPriority="high" />
+            <img src={h.photoSrcs?.worker ?? '/images/worker.jpg'} alt={h.photoAlts.worker} width="250" height="560" fetchPriority="high" />
           </figure>
           <figure className="hero-photo hero-photo-water">
-            <img src="/images/water-pipe.jpg" alt={h.photoAlts.water} width="160" height="170" />
+            <img src={h.photoSrcs?.water ?? '/images/water-pipe.jpg'} alt={h.photoAlts.water} width="160" height="170" />
           </figure>
           <figure className="hero-photo hero-photo-rig">
-            <img src="/images/rig-mountain.jpg" alt={h.photoAlts.rig} width="230" height="170" />
+            <img src={h.photoSrcs?.rig ?? '/images/rig-mountain.jpg'} alt={h.photoAlts.rig} width="230" height="170" />
           </figure>
           <img className="hero-mark" src="/brand/logo-mark.png" alt="" width="346" height="345" aria-hidden="true" />
         </div>

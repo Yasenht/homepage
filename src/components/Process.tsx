@@ -2,13 +2,13 @@ import type { CSSProperties } from 'react'
 import type { Content } from '../content/types'
 import { Accented, Eyebrow } from './ui'
 
-export default function Process({ t }: { t: Content }) {
+export default function Process({ t, n = 4 }: { t: Content; n?: number }) {
   const s = t.process
   return (
     <section id="process" className="section process" aria-labelledby="process-title">
       <div className="shell process-grid">
         <div className="process-head">
-          <Eyebrow n={4}>{s.label}</Eyebrow>
+          <Eyebrow n={n}>{s.label}</Eyebrow>
           <h2 id="process-title" className="h2">
             <Accented before={s.titleBefore} accent={s.titleAccent} after={s.titleAfter} />
           </h2>

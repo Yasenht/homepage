@@ -4,6 +4,8 @@ export interface NavItem {
   id: string
   label: string
   hint: string
+  /** Defaults to the section anchor `#id`. */
+  href?: string
 }
 
 export interface Service {
@@ -42,18 +44,23 @@ export interface Step {
 export interface Content {
   locale: Locale
   dir: 'rtl' | 'ltr'
-  brand: { line1: string; line2: string; full: string }
+  /** Set on inner pages, where the logo leads back to the homepage. */
+  homeHref?: string
+  /** `logo` replaces the built-in mark; an empty `line2` gives a one-part name. */
+  brand: { line1: string; line2: string; full: string; logo?: string }
   skip: string
   nav: NavItem[]
   ui: {
     menu: string
     close: string
     switchLang: string
+    /** Empty hides the link. */
     switchLangHref: string
     switchLangCode: string
     themeToDark: string
     themeToLight: string
     headerCta: string
+    headerCtaHref?: string
     homeLabel: string
     external: string
     backToTop: string
@@ -66,9 +73,12 @@ export interface Content {
     lead: string
     primary: string
     secondary: string
+    primaryHref?: string
+    secondaryHref?: string
     placesLabel: string
     places: string[]
     photoAlts: { worker: string; water: string; rig: string }
+    photoSrcs?: { worker: string; water: string; rig: string }
   }
   about: {
     label: string
@@ -112,6 +122,10 @@ export interface Content {
     address: string
     facebookLabel: string
     facebook: string
+    youtube?: string
+    x?: string
+    /** Opens the address on a map. */
+    mapHref?: string
     pageCol: string
     contactCol: string
     followNote: string

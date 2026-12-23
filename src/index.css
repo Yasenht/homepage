@@ -347,14 +347,16 @@ html[dir='ltr'] .text-link {
 .brand img {
   width: 44px;
   height: 44px;
+  object-fit: contain;
 }
 .brand-text {
   display: grid;
+  max-width: 30ch;
   font-size: 0.8125rem;
   line-height: 1.35;
   font-weight: 700;
 }
-.brand-text span:last-child {
+.brand-text span + span {
   font-weight: 400;
   color: var(--ink-2);
 }
@@ -1396,6 +1398,55 @@ html[lang='en'] .footer-big > span:first-child {
 }
 .back-top:hover {
   color: var(--on-navy);
+}
+
+/* Shown instead of the site while it is closed from the dashboard */
+.site-closed {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 12px;
+  box-sizing: border-box;
+  min-height: 100dvh;
+  max-width: 640px;
+  margin-inline: auto;
+  padding: 48px 24px;
+}
+.site-closed img {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+}
+.site-closed p {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--ink-2);
+  font-size: 1.125rem;
+  white-space: pre-line;
+}
+.site-closed .site-closed-name {
+  font-size: 1rem;
+}
+.site-closed h1 {
+  margin: 12px 0 0;
+  font-size: clamp(1.75rem, 5vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.site-closed ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.site-closed ul a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
 }
 
 /* ------------------------------------------------------------------

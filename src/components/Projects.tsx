@@ -134,7 +134,7 @@ function ProjectCard({ p, t, index }: { p: Project; t: Content; index: number })
   )
 }
 
-export default function Projects({ t }: { t: Content }) {
+export default function Projects({ t, n = 3 }: { t: Content; n?: number }) {
   const s = t.projects
   const { pinRef, trackRef, pinned } = usePinnedTrack(t.dir)
 
@@ -143,7 +143,7 @@ export default function Projects({ t }: { t: Content }) {
       <div className="shell">
         <div className="section-head">
           <div>
-            <Eyebrow n={3}>{s.label}</Eyebrow>
+            <Eyebrow n={n}>{s.label}</Eyebrow>
             <h2 id="projects-title" className="h2">
               <Accented before={s.titleBefore} accent={s.titleAccent} after={s.titleAfter} />
             </h2>

@@ -1,0 +1,192 @@
+import { useState } from 'react'
+import { MoreHorizontal, Pencil, Plus, Trash2, UserCheck, UserX, KeyRound } from 'lucide-react'
+import { api } from '../../cms/api'
+import { fmtAgo } from '../../cms/format'
+import { toApiError, useQuery } from '../../cms/hooks'
+import type { ApiError } from '../../cms/http'
+import { ACTION, MODULE, SCOPE } from '../../cms/labels'
+import { MODULE_ACTIONS } from '../../cms/permissions'
+import type { Action, Module, Override, Role, User } from '../../cms/types'
+import { useAdmin } from '../ctx'
+import { Badge, Btn, Dialog, Failed, Head, IconBtn, MoreMenu, Panel, SelectField, Skeleton, TextField } from '../ui'
+
+function Edit({ u, roles, onClose, onDone }: { u: Partial<User>; roles: Role[]; onClose: () => void; onDone: () => void }) {
+  const { terms, toast, refreshShared, session } = useAdmin()
+  const [v, setV] = useState<Partial<User>>({ name: '', email: '', roleId: '', departmentId: '', overrides: [], ...u })
+  const [error, setError] = useState<ApiError>()
+  const [busy, setBusy] = useState(false)
+  const ov = v.overrides ?? []
+  const edit = (i: number, x: Partial<Override>) => setV({ ...v, overrides: ov.map((o, k) => (k === i ? { ...o, ...x } : o)) })
+  const noReason = ov.some((o) => !o.reason.trim())
+  const save = async () => {
+    setBusy(true)
+    try {
+      await api.users.save(v)
+      toast(u.id ? 'حُفظ الحساب' : 'أُنشئ الحساب')
+      refreshShared()
+      onDone()
+      onClose()
+    } catch (e) {
+      setError(toApiError(e))
+      setBusy(false)
+    }
+  }
+  const er = error?.fields ?? {}
+  return (
+    <Dialog
+      title={u.id ? `حساب ${u.name}` : 'حساب جديد'}
+      size="wide"
+      onClose={onClose}
+      foot={
+        <>
+          <Btn tone="main" busy={busy} disabled={noReason} onClick={save}>
+            {u.id ? 'احفظ الحساب' : 'أنشئ الحساب'}
+          </Btn>
+          <Btn onClick={onClose}>إلغاء</Btn>
+          {error && !Object.keys(er).length ? (
+            <p className="a-field-error" role="alert">
+              {error.message}
+            </p>
+          ) : null}
+        </>
+      }
+    >
+      <div className="a-grid">
+        <TextField label="الاسم الكامل" value={v.name ?? ''} onChange={(name) => setV({ ...v, name })} error={er.name} />
+        <TextField label="البريد الإلكتروني" type="email" dir="ltr" value={v.email ?? ''} onChange={(email) => setV({ ...v, email })} error={er.email} hint={u.id ? undefined : 'يصله رابط لاختيار كلمة المرور.'} />
+        <SelectField
+          label="الدور"
+          empty="اختر الدور"
+          disabled={u.id === session.user.id}
+          value={v.roleId ?? ''}
+          onChange={(roleId) => setV({ ...v, roleId })}
+          options={roles.map((r) => [r.id, r.name])}
+          error={er.roleId}
+          hint={roles.find((r) => r.id === v.roleId)?.description}
+        />
+        <SelectField label="الإدارة" empty="بدون إدارة" value={v.departmentId ?? ''} onChange={(departmentId) => setV({ ...v, departmentId })} options={terms.filter((t) => t.kind === 'department').map((t) => [t.id, t.name])} />
+      </div>
+      <h3 className="a-h3">استثناءات من الدور</h3>
+      <p className="a-soft">تضيف صلاحية لهذا الشخص أو تمنعها عنه دون تغيير دوره. يُسجّل السبب في سجل النشاط.</p>
+      {ov.map((o, i) => (
+        <div key={i} className="a-line">
+          <SelectField label="القسم" value={o.module} onChange={(m) => edit(i, { module: m as Module, action: MODULE_ACTIONS[m as Module][0] })} options={Object.entries(MODULE)} />
+          <SelectField label="الإجراء" value={o.action} onChange={(a) => edit(i, { action: a as Action })} options={MODULE_ACTIONS[o.module].map((a) => [a, ACTION[a]])} />
+          <SelectField label="النطاق" value={o.scope} onChange={(s) => edit(i, { scope: s as Override['scope'] })} options={[['none', 'ممنوع'], ...Object.entries(SCOPE)]} />
+          <TextField label="السبب" value={o.reason} onChange={(reason) => edit(i, { reason })} error={o.reason.trim() ? undefined : 'اكتب السبب.'} />
+          <IconBtn icon={Trash2} label="حذف الاستثناء" onClick={() => setV({ ...v, overrides: ov.filter((_, k) => k !== i) })} />
+        </div>
+      ))}
+      <Btn small icon={Plus} onClick={() => setV({ ...v, overrides: [...ov, { module: 'news', action: 'view', scope: 'all', reason: '' }] })}>
+        أضف استثناء
+      </Btn>
+    </Dialog>
+  )
+}
+
+export function Users() {
+  const { can, terms, ask, toast, session } = useAdmin()
+  const { data, error, reload } = useQuery(async () => {
+    const [users, roles] = await Promise.all([api.users.list(), api.roles.list().catch(() => [] as Role[])])
+    return { users, roles }
+  }, 'users')
+  const [edit, setEdit] = useState<Partial<User>>()
+  const mayEdit = can('users', 'edit')
+  const toggle = async (u: User) => {
+    if (u.active && !(await ask({ title: `إيقاف حساب ${u.name}؟`, body: 'سيخرج من كل أجهزته ولن يستطيع الدخول. محتواه يبقى كما هو.', confirm: 'أوقف الحساب', danger: true }))) return
+    try {
+      await api.users.save({ id: u.id, active: !u.active })
+      toast(u.active ? 'أُوقف الحساب' : 'فُعّل الحساب')
+      void reload()
+    } catch (e) {
+      toast(toApiError(e).message, 'bad')
+    }
+  }
+  const reset = async (u: User) => {
+    try {
+      await api.users.sendReset(u.id)
+      toast('أُرسل رابط الاستعادة')
+    } catch (e) {
+      toast(toApiError(e).message, 'bad')
+    }
+  }
+  return (
+    <>
+      <Head title="المستخدمون">
+        {can('users', 'create') ? (
+          <Btn tone="main" icon={Plus} onClick={() => setEdit({})}>
+            حساب جديد
+          </Btn>
+        ) : null}
+      </Head>
+      <Panel flush>
+        {error ? (
+          <Failed error={error} retry={reload} />
+        ) : !data ? (
+          <Skeleton />
+        ) : (
+          <div className="a-tablewrap">
+            <table className="a-table">
+              <thead>
+                <tr>
+                  <th scope="col">الاسم</th>
+                  <th scope="col">الدور</th>
+                  <th scope="col">الإدارة</th>
+                  <th scope="col">الحالة</th>
+                  <th scope="col">آخر دخول</th>
+                  <th scope="col">
+                    <span className="sr-only">إجراءات</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.users.map((u) => (
+                  <tr key={u.id}>
+                    <th scope="row">
+                      {mayEdit ? (
+                        <button type="button" className="a-linkish" onClick={() => setEdit(u)}>
+                          {u.name}
+                        </button>
+                      ) : (
+                        u.name
+                      )}
+                      <small>
+                        <bdi>{u.email}</bdi>
+                      </small>
+                    </th>
+                    <td data-label="الدور">
+                      {data.roles.find((r) => r.id === u.roleId)?.name}
+                      {u.overrides.length ? <small className="a-soft"> مع استثناءات</small> : null}
+                    </td>
+                    <td data-label="الإدارة">{terms.find((t) => t.id === u.departmentId)?.name}</td>
+                    <td data-label="الحالة">
+                      <span className="a-badges">
+                        <Badge tone={u.active ? 'ok' : 'bad'}>{u.active ? 'نشط' : 'موقوف'}</Badge>
+                        {u.twoFactor ? <Badge tone="info">بخطوتين</Badge> : null}
+                      </span>
+                    </td>
+                    <td data-label="آخر دخول">{fmtAgo(u.lastSeen)}</td>
+                    <td className="is-end">
+                      {mayEdit ? (
+                        <MoreMenu
+                          label={`إجراءات ${u.name}`}
+                          icon={MoreHorizontal}
+                          items={[
+                            { label: 'تعديل', icon: Pencil, onClick: () => setEdit(u) },
+                            { label: 'إرسال رابط استعادة', icon: KeyRound, onClick: () => reset(u) },
+                            u.id !== session.user.id && { label: u.active ? 'إيقاف الحساب' : 'تفعيل الحساب', icon: u.active ? UserX : UserCheck, danger: u.active, onClick: () => toggle(u) },
+                          ]}
+                        />
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+      {edit ? <Edit u={edit} roles={data?.roles ?? []} onClose={() => setEdit(undefined)} onDone={() => void reload()} /> : null}
+    </>
+  )
+}

@@ -4,11 +4,30 @@ import { Arrow } from './ui'
 
 const YEAR = new Date().getFullYear()
 
-function FacebookIcon() {
+const SOCIAL = [
+  {
+    key: 'facebook',
+    name: { ar: 'فيسبوك', en: 'Facebook' },
+    path: 'M13.5 21v-7.5h2.5l.4-3h-2.9V8.6c0-.9.3-1.5 1.5-1.5h1.5V4.4c-.3 0-1.2-.1-2.2-.1-2.2 0-3.8 1.4-3.8 3.9v2.3H8v3h2.5V21h3z',
+  },
+  {
+    key: 'youtube',
+    name: { ar: 'يوتيوب', en: 'YouTube' },
+    path: 'M21.6 7.6a2.5 2.5 0 0 0-1.8-1.8C18.2 5.4 12 5.4 12 5.4s-6.2 0-7.8.4a2.5 2.5 0 0 0-1.8 1.8A26 26 0 0 0 2 12a26 26 0 0 0 .4 4.4 2.5 2.5 0 0 0 1.8 1.8c1.6.4 7.8.4 7.8.4s6.2 0 7.8-.4a2.5 2.5 0 0 0 1.8-1.8A26 26 0 0 0 22 12a26 26 0 0 0-.4-4.4zM10 15V9l5.2 3L10 15z',
+  },
+  {
+    key: 'x',
+    name: { ar: 'إكس', en: 'X' },
+    path: 'M17.2 4h2.9l-6.4 7.3L21.2 20h-5.9l-4.6-6-5.3 6H2.5l6.8-7.8L2.1 4h6l4.2 5.5L17.2 4zm-1 14.3h1.6L7.3 5.6H5.5l10.7 12.7z',
+  },
+] as const
+
+function Out({ href, label, note }: { href: string; label: string; note: string }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
-      <path d="M13.5 21v-7.5h2.5l.4-3h-2.9V8.6c0-.9.3-1.5 1.5-1.5h1.5V4.4c-.3 0-1.2-.1-2.2-.1-2.2 0-3.8 1.4-3.8 3.9v2.3H8v3h2.5V21h3z" />
-    </svg>
+    <a href={href} target="_blank" rel="noopener noreferrer">
+      {label}
+      <span className="sr-only"> ({note})</span>
+    </a>
   )
 }
 
@@ -18,7 +37,7 @@ export default function Footer({ t, inert }: { t: Content; inert?: boolean }) {
     <footer id="contact" className="site-footer" aria-labelledby="contact-title" inert={inert}>
       <div className="shell">
         <p className="footer-kicker">{c.kicker}</p>
-        <a className="footer-big" href={`mailto:${c.email}`}>
+        <a className="footer-big" href={c.email ? `mailto:${c.email}` : c.phone ? c.phoneHref : undefined}>
           <span id="contact-title">{c.big}</span>
           <span className="footer-big-circle" aria-hidden="true">
             <Arrow dir={t.dir} size={40} />
@@ -27,9 +46,11 @@ export default function Footer({ t, inert }: { t: Content; inert?: boolean }) {
 
         <div className="footer-grid">
           <div className="footer-primary">
-            <a className="footer-email" href={`mailto:${c.email}`} translate="no">
-              {c.email}
-            </a>
+            {c.email ? (
+              <a className="footer-email" href={`mailto:${c.email}`} translate="no">
+                {c.email}
+              </a>
+            ) : null}
             <p className="footer-note">{c.followNote}</p>
           </div>
 
@@ -40,7 +61,7 @@ export default function Footer({ t, inert }: { t: Content; inert?: boolean }) {
                 .filter((n) => n.id !== 'contact')
                 .map((n) => (
                   <li key={n.id}>
-                    <a href={`#${n.id}`}>{n.label}</a>
+                    <a href={n.href ?? `#${n.id}`}>{n.label}</a>
                   </li>
                 ))}
             </ul>
@@ -49,30 +70,40 @@ export default function Footer({ t, inert }: { t: Content; inert?: boolean }) {
           <div className="footer-col">
             <h2>{c.contactCol}</h2>
             <ul>
-              <li>
-                <Phone size={16} strokeWidth={1.75} aria-hidden="true" />
-                <span className="sr-only">{c.phoneLabel}: </span>
-                <a href={c.phoneHref} dir="ltr">
-                  {c.phone}
-                </a>
-              </li>
-              <li>
-                <Mail size={16} strokeWidth={1.75} aria-hidden="true" />
-                <span className="sr-only">{c.emailLabel}: </span>
-                <a href={`mailto:${c.email}`}>{c.email}</a>
-              </li>
-              <li>
-                <MapPin size={16} strokeWidth={1.75} aria-hidden="true" />
-                <span className="sr-only">{c.addressLabel}: </span>
-                <span>{c.address}</span>
-              </li>
-              <li>
-                <FacebookIcon />
-                <a href={c.facebook} target="_blank" rel="noopener noreferrer">
-                  {c.facebookLabel}
-                  <span className="sr-only"> ({t.ui.external})</span>
-                </a>
-              </li>
+              {c.phone ? (
+                <li>
+                  <Phone size={16} strokeWidth={1.75} aria-hidden="true" />
+                  <span className="sr-only">{c.phoneLabel}: </span>
+                  <a href={c.phoneHref} dir="ltr">
+                    {c.phone}
+                  </a>
+                </li>
+              ) : null}
+              {c.email ? (
+                <li>
+                  <Mail size={16} strokeWidth={1.75} aria-hidden="true" />
+                  <span className="sr-only">{c.emailLabel}: </span>
+                  <a href={`mailto:${c.email}`}>{c.email}</a>
+                </li>
+              ) : null}
+              {c.address ? (
+                <li>
+                  <MapPin size={16} strokeWidth={1.75} aria-hidden="true" />
+                  <span className="sr-only">{c.addressLabel}: </span>
+                  {c.mapHref ? <Out href={c.mapHref} label={c.address} note={t.ui.external} /> : <span>{c.address}</span>}
+                </li>
+              ) : null}
+              {SOCIAL.map(({ key, name, path }) => {
+                const href = c[key]
+                return href ? (
+                  <li key={key}>
+                    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+                      <path d={path} />
+                    </svg>
+                    <Out href={href} label={key === 'facebook' ? c.facebookLabel : name[t.locale]} note={t.ui.external} />
+                  </li>
+                ) : null
+              })}
             </ul>
           </div>
         </div>
