@@ -96,3 +96,12 @@ export const thumbnail = (media: Media, width: 480 | 1200) =>
 
 /** Only link schemes that are safe to render. */
 export const safeHref = (v: string) => (/^(https?:\/\/|mailto:|tel:|\/(?!\/)|#)/i.test(v.trim()) ? v.trim() : '')
+
+/** Length of the codes the server emails. */
+export const CODE_LENGTH = 5
+/** What was typed or pasted into a code field, with Arabic digits turned into Latin ones. */
+export const codeDigits = (s: string) =>
+  s
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660))
+    .replace(/\D/g, '')
+    .slice(0, CODE_LENGTH)

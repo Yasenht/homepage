@@ -44,6 +44,7 @@ export interface DB {
   activity: Activity[]
   notices: (Notice & { userId: string })[]
   locks: Record<string, { userId: string; until: number }>
+  temporaryPasswords?: Record<string, string>
 }
 
 const ago = (hours: number) => new Date(Date.now() - hours * 3600_000).toISOString()
@@ -108,6 +109,7 @@ export function seed(): DB {
     departmentId,
     active: true,
     twoFactor: false,
+    pending: false,
     lastSeen: ago(Number(uidv.length) * 7),
     overrides: [],
     ...over,

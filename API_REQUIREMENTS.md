@@ -137,8 +137,10 @@ VITE_API_URL=https://example.test/api
 
 | الطلب | الجسم | الرد |
 |---|---|---|
-| `POST /auth/login` | `{ email, password }` | `{ twoFactor: false, session }` أو `{ twoFactor: true, challenge }` |
-| `POST /auth/verify` | `{ challenge, code }` | `Session` |
+| `POST /auth/login` | `{ email, password }` | `{ twoFactor: false, session }` أو `{ twoFactor: true, challenge, firstLogin }` |
+| `POST /auth/verify` | `{ challenge, code }` | `Session`، أو `{ setup }` عند أول دخول |
+| `POST /auth/resend` | `{ challenge }` | `{ challenge }` جديد |
+| `POST /auth/activate` | `{ token, password }` | `Session` |
 | `POST /auth/forgot` | `{ email }` | `null` |
 | `POST /auth/reset` | `{ token, password }` | `null` |
 | `POST /auth/logout` | `{}` | `null` |
@@ -164,7 +166,7 @@ Content-Type: application/json
     "session": {
       "user": {
         "id": "u-12", "name": "محرر أخبار (تجريبي)", "email": "editor@example.test",
-        "roleId": "news", "departmentId": "dep-media", "active": true, "twoFactor": false,
+        "roleId": "news", "departmentId": "dep-media", "active": true, "twoFactor": false, "pending": false,
         "lastSeen": "2026-12-23T08:00:00.000Z", "overrides": []
       },
       "role": { "id": "news", "name": "محرر أخبار", "description": "…", "system": true, "grants": {} },
@@ -178,7 +180,10 @@ Content-Type: application/json
 - رسالة فشل الدخول واحدة سواء أخطأ البريد أم كلمة المرور. الحساب الموقوف يرد 403 بعد صحة كلمة المرور فقط.
 - `/auth/forgot` يرد النجاح نفسه وإن لم يكن البريد مسجلًا.
 - رابط الاستعادة المرسل بالبريد: `https://<الموقع>/admin/#/?reset=<token>`. الرمز لمرة واحدة، ومدته قصيرة.
-- `code` من 6 أرقام، والخطأ فيه 422 على الحقل `code`. `challenge` قصير العمر ولمرة واحدة.
+- `code` من 5 أرقام، والخطأ فيه 422 على الحقل `code`. `challenge` قصير العمر ولمرة واحدة، ويتوقف بعد 5 محاولات خاطئة.
+- `/auth/resend` يرسل رمزًا جديدًا ويبطل السابق. مرة واحدة في الدقيقة، وإلا 429.
+- **أول دخول بكلمة مؤقتة:** لا جلسة قبل التحقق من البريد. `login` يرد `firstLogin: true` ويرسل الرمز، ثم `verify` يرد `{ setup }` دون كوكي، ثم `activate` يأخذ `setup` في `token` مع كلمة المرور الجديدة ويفتح الجلسة. كلمة مطابقة للمؤقتة ترد 422 على `password`، و`setup` المنتهي يرد 401.
+- الكلمة المؤقتة المنتهية ترد 403 بعد صحتها فقط.
 - كلمة المرور 12 حرفًا على الأقل، والخطأ على الحقل `next` أو `password`. الخطأ في الحالية على `current`.
 - تغيير كلمة المرور أو استعادتها أو إيقاف الحساب ينهي جلسات المستخدم الأخرى.
 - رمز التحقق بخطوتين يصل بالبريد. لا يُستخدم تطبيق مصادقة.
@@ -407,14 +412,17 @@ X-CSRF-Token: …
 | `DELETE /admin/taxonomies/:id` | `taxonomies.delete` | `null`، أو 409 إن كان مستخدمًا |
 | `GET /admin/users/names` | أي موظف مسجل | `[{ id, name, active }]`. تضم الحسابات الموقوفة لعرض أسمائها، والإسناد إليها يرد 422 |
 | `GET /admin/users` | `users.view` | `User[]` |
-| `POST /admin/users`, `PATCH /admin/users/:id` | `users.create`, `edit` | `User` |
+| `POST /admin/users` | `users.create` | `{ user, temporaryPassword }` |
+| `PATCH /admin/users/:id` | `users.edit` | `User` |
+| `POST /admin/users/:id/temporary-password` | `users.edit` | `{ temporaryPassword }`، أو 409 إن فُعّل الحساب |
 | `POST /admin/users/:id/send-reset` | `users.edit` | `null` |
 | `GET /admin/roles` | `roles.view` | `Role[]` |
 | `POST /admin/roles`, `PATCH /admin/roles/:id` | `roles.create`, `edit` | `Role` |
 | `DELETE /admin/roles/:id` | `roles.delete` | `null` |
 
 - `Term.kind`: `category, tag, region, department`. الاسم فريد داخل النوع بعد التوحيد العربي.
-- إنشاء مستخدم يرسل له رابط تعيين كلمة المرور. لا تمر كلمة مرور في اللوحة ولا في أي رد.
+- إنشاء مستخدم يولّد كلمة مرور مؤقتة على الخادم، مدتها 48 ساعة. تظهر للمدير مرة واحدة في الرد، ولا تُخزن إلا مجزأة، ولا تُكتب في أي سجل.
+- `User.pending` يبقى `true` حتى يتحقق صاحب الحساب من بريده ويختار كلمة مروره. بعدها لا يستطيع المدير إلا إرسال رابط استعادة، و`send-reset` لحساب `pending` يرد 409.
 - الأخطاء على `name, email, roleId`. البريد فريد دون فرق بين الأحرف الكبيرة والصغيرة.
 - لا حذف للمستخدمين، بل إيقاف (`active: false`)، حتى يبقى سجل من فعل ماذا.
 - لا يُحذف دور أساسي (`system: true`) ولا دور مرتبط بمستخدمين: 409.
@@ -549,6 +557,7 @@ POST /public/messages
 - [ ] الملاحظة الداخلية لا تظهر في تتبع الرسالة.
 - [ ] مستخدم يملك `users.edit` لا يستطيع منح صلاحية لا يملكها.
 - [ ] إيقاف حساب ينهي جلساته فورًا.
+- [ ] كلمة المرور المؤقتة وحدها لا تفتح جلسة، وتتوقف بعد اختيار كلمة جديدة.
 - [ ] تشغيل الواجهة بـ`VITE_API_URL` وإتمام دورة: مسودة، مراجعة، إعادة، اعتماد، نشر.
 
 ## ملحق أ: الصلاحيات الافتراضية
@@ -850,6 +859,8 @@ export interface User {
   departmentId: string
   active: boolean
   twoFactor: boolean
+  /** Has not verified the email and replaced the temporary password yet. */
+  pending: boolean
   lastSeen: string
   overrides: Override[]
 }

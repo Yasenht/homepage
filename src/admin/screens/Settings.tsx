@@ -215,7 +215,7 @@ export function SettingsScreen() {
           <>
             <Panel title="المراجعة والأمان">
               <Toggle label="لا يعتمد المحتوى كاتبُه" hint="يشترط أن ينشر المحتوى شخص آخر غير من أرسله." checked={s.separateApprover} onChange={(separateApprover) => set({ separateApprover })} />
-              <Toggle label="إلزام الجميع بالدخول بخطوتين" checked={s.requireTwoFactor} onChange={(requireTwoFactor) => set({ requireTwoFactor })} />
+              <Toggle label="إلزام الجميع بالدخول بخطوتين" hint="يصل رمز إلى بريد كل مستخدم عند كل دخول. الحسابات الجديدة تتحقق من بريدها في أول دخول دائمًا." checked={s.requireTwoFactor} onChange={(requireTwoFactor) => set({ requireTwoFactor })} />
             </Panel>
             <Panel title="المقاطع المتاحة لكل نوع">
               {CONTENT_TYPES.map((t) => (

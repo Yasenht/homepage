@@ -1,19 +1,38 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api } from '../../cms/api'
+import { CODE_LENGTH, codeDigits } from '../../cms/format'
 import { readRoute, toApiError } from '../../cms/hooks'
 import { IS_DEMO } from '../../cms/http'
 import { DEFAULT_ROLES } from '../../cms/permissions'
 import type { Session } from '../../cms/types'
 import { Btn, TextField } from '../ui'
 
-type Step = 'in' | 'code' | 'forgot' | 'sent' | 'reset' | 'changed'
+type Step = 'in' | 'code' | 'setup' | 'forgot' | 'sent' | 'reset' | 'changed'
 const TITLE: Record<Step, string> = {
   in: 'تسجيل الدخول',
   code: 'رمز التحقق',
+  setup: 'اختر كلمة مرورك',
   forgot: 'استعادة كلمة المرور',
   sent: 'راجع بريدك',
   reset: 'كلمة مرور جديدة',
   changed: 'تغيّرت كلمة المرور',
+}
+
+const RESEND_SECONDS = 60
+
+/** Counts down so nobody asks for a second email while the first is on its way. */
+function Resend({ onResend, busy }: { onResend: () => void; busy: boolean }) {
+  const [left, setLeft] = useState(RESEND_SECONDS)
+  useEffect(() => {
+    if (!left) return
+    const t = setTimeout(() => setLeft(left - 1), 1000)
+    return () => clearTimeout(t)
+  }, [left])
+  return (
+    <Btn tone="quiet" disabled={busy || left > 0} onClick={onResend}>
+      {left ? `إعادة الإرسال بعد ${left} ثانية` : 'أرسل رمزًا جديدًا'}
+    </Btn>
+  )
 }
 
 export function Login({ onIn, problem }: { onIn: (s: Session) => void; problem: string }) {
@@ -23,11 +42,15 @@ export function Login({ onIn, problem }: { onIn: (s: Session) => void; problem: 
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
   const [challenge, setChallenge] = useState('')
+  const [firstLogin, setFirstLogin] = useState(false)
+  const [setup, setSetup] = useState('')
+  const [sends, setSends] = useState(0)
   const [error, setError] = useState(problem)
   const [busy, setBusy] = useState(false)
+  const title = step === 'code' && firstLogin ? 'تحقق من حسابك' : TITLE[step]
   useEffect(() => {
-    document.title = `${TITLE[step]} | لوحة إدارة الموقع`
-  }, [step])
+    document.title = `${title} | لوحة إدارة الموقع`
+  }, [title])
 
   const run = (fn: () => Promise<void>) => async (e?: FormEvent) => {
     e?.preventDefault()
@@ -36,7 +59,11 @@ export function Login({ onIn, problem }: { onIn: (s: Session) => void; problem: 
     try {
       await fn()
     } catch (x) {
-      setError(toApiError(x).message)
+      const err = toApiError(x)
+      // The code or the setup token ran out: only a new sign-in gives another.
+      if (err.status === 401 && (step === 'code' || step === 'setup')) to('in')
+      // These forms have one place for errors, and the field's own message is the precise one.
+      setError(Object.values(err.fields)[0] ?? err.message)
     } finally {
       setBusy(false)
     }
@@ -44,13 +71,17 @@ export function Login({ onIn, problem }: { onIn: (s: Session) => void; problem: 
   const signIn = async (mail: string, pass: string) => {
     const r = await api.auth.login(mail, pass)
     if (r.twoFactor) {
+      setEmail(mail)
       setChallenge(r.challenge)
-      setStep('code')
+      setFirstLogin(r.firstLogin)
+      setSends(0)
+      to('code')
     } else onIn(r.session)
   }
   const to = (s: Step) => {
     setError('')
     setPassword('')
+    setCode('')
     setStep(s)
   }
 
@@ -64,7 +95,7 @@ export function Login({ onIn, problem }: { onIn: (s: Session) => void; problem: 
         </p>
       </div>
       <div className="a-login-form">
-        <h1>{TITLE[step]}</h1>
+        <h1>{title}</h1>
         {step === 'in' ? (
           <form onSubmit={run(() => signIn(email, password))}>
             <TextField label="البريد الإلكتروني" type="email" dir="ltr" autoComplete="username" required value={email} onChange={setEmail} />
@@ -78,24 +109,61 @@ export function Login({ onIn, problem }: { onIn: (s: Session) => void; problem: 
           </form>
         ) : null}
         {step === 'code' ? (
-          <form onSubmit={run(async () => onIn(await api.auth.verify(challenge, code)))}>
+          <form
+            onSubmit={run(async () => {
+              const r = await api.auth.verify(challenge, code)
+              if ('setup' in r) {
+                setSetup(r.setup)
+                to('setup')
+              } else onIn(r)
+            })}
+          >
+            <p className="a-login-lead">
+              {IS_DEMO ? 'في الموقع الحقيقي يصل رمز إلى ' : 'أرسلنا رمزًا إلى '}
+              <bdi>{email}</bdi>.
+            </p>
+            {sends ? (
+              <p className="a-login-lead" role="status" key={sends}>
+                أرسلنا رمزًا جديدًا. الرمز السابق لم يعد يعمل.
+              </p>
+            ) : null}
             <TextField
-              label="الرمز الذي وصل إلى بريدك"
-              hint={IS_DEMO ? 'في الوضع التجريبي اكتب أي 6 أرقام.' : 'مكوّن من 6 أرقام. إن لم تجده فراجع البريد غير المرغوب.'}
+              key={sends}
+              className="a-code"
+              label={`الرمز المكوّن من ${CODE_LENGTH} أرقام`}
+              hint={IS_DEMO ? `في الوضع التجريبي اكتب أي ${CODE_LENGTH} أرقام.` : 'صالح لمدة 10 دقائق. إن لم تجده فراجع البريد غير المرغوب.'}
               inputMode="numeric"
               autoComplete="one-time-code"
               dir="ltr"
-              maxLength={6}
               autoFocus
               required
               value={code}
-              onChange={setCode}
+              onChange={(v) => setCode(codeDigits(v))}
             />
             <Btn tone="main" type="submit" busy={busy}>
               تحقق
             </Btn>
+            <Resend
+              key={`r${sends}`}
+              busy={busy}
+              onResend={run(async () => {
+                setChallenge((await api.auth.resend(challenge)).challenge)
+                setCode('')
+                setSends(sends + 1)
+              })}
+            />
             <Btn tone="quiet" onClick={() => to('in')}>
               رجوع
+            </Btn>
+          </form>
+        ) : null}
+        {step === 'setup' ? (
+          <form onSubmit={run(async () => onIn(await api.auth.activate(setup, password)))}>
+            <p className="a-login-lead">تحققنا من بريدك. اختر كلمة مرور خاصة بك بدل المؤقتة لتدخل اللوحة.</p>
+            <input type="email" autoComplete="username" value={email} readOnly hidden />
+            <TextField label="كلمة المرور الجديدة" hint="12 حرفًا على الأقل" type="password" minLength={12} dir="ltr" autoComplete="new-password" autoFocus required value={password} onChange={setPassword} />
+            <Btn tone="main" type="submit" busy={busy}>
+              احفظ وادخل اللوحة
             </Btn>
           </form>
         ) : null}

@@ -38,12 +38,19 @@ const put = <T>(path: string, body: unknown) => call<T>('PUT', path, body)
 const patch = <T>(path: string, body: unknown) => call<T>('PATCH', path, body)
 const del = <T>(path: string) => call<T>('DELETE', path)
 
-export type LoginResult = { twoFactor: true; challenge: string } | { twoFactor: false; session: Session }
+/** `firstLogin`: the password is a temporary one, so choosing a new one follows the code. */
+export type LoginResult = { twoFactor: true; challenge: string; firstLogin: boolean } | { twoFactor: false; session: Session }
+/** `setup` is a one-time token for `activate`; the user has no session until then. */
+export type VerifyResult = Session | { setup: string }
+/** The only time the server shows this password. */
+export type NewAccount = { user: User; temporaryPassword: string }
 
 export const api = {
   auth: {
     login: (email: string, password: string) => post<LoginResult>('/auth/login', { email, password }),
-    verify: (challenge: string, code: string) => post<Session>('/auth/verify', { challenge, code }),
+    verify: (challenge: string, code: string) => post<VerifyResult>('/auth/verify', { challenge, code }),
+    resend: (challenge: string) => post<{ challenge: string }>('/auth/resend', { challenge }),
+    activate: (token: string, password: string) => post<Session>('/auth/activate', { token, password }),
     forgot: (email: string) => post<null>('/auth/forgot', { email }),
     reset: (token: string, password: string) => post<null>('/auth/reset', { token, password }),
     logout: () => post<null>('/auth/logout'),
@@ -108,7 +115,9 @@ export const api = {
     list: () => get<User[]>('/admin/users'),
     /** Names only; every signed-in member of staff may read it. */
     names: () => get<Person[]>('/admin/users/names'),
-    save: (u: Partial<User>) => (u.id ? patch<User>(`/admin/users/${u.id}`, u) : post<User>('/admin/users', u)),
+    create: (u: Partial<User>) => post<NewAccount>('/admin/users', u),
+    save: (u: Partial<User>) => patch<User>(`/admin/users/${u.id}`, u),
+    temporaryPassword: (id: string) => post<{ temporaryPassword: string }>(`/admin/users/${id}/temporary-password`),
     sendReset: (id: string) => post<null>(`/admin/users/${id}/send-reset`),
   },
   roles: {

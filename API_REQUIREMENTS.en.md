@@ -139,8 +139,10 @@ Normalise both the text and the query before comparing: remove diacritics and ta
 
 | Request | Body | Response |
 |---|---|---|
-| `POST /auth/login` | `{ email, password }` | `{ twoFactor: false, session }` or `{ twoFactor: true, challenge }` |
-| `POST /auth/verify` | `{ challenge, code }` | `Session` |
+| `POST /auth/login` | `{ email, password }` | `{ twoFactor: false, session }` or `{ twoFactor: true, challenge, firstLogin }` |
+| `POST /auth/verify` | `{ challenge, code }` | `Session`, or `{ setup }` on a first sign-in |
+| `POST /auth/resend` | `{ challenge }` | a new `{ challenge }` |
+| `POST /auth/activate` | `{ token, password }` | `Session` |
 | `POST /auth/forgot` | `{ email }` | `null` |
 | `POST /auth/reset` | `{ token, password }` | `null` |
 | `POST /auth/logout` | `{}` | `null` |
@@ -166,7 +168,7 @@ Content-Type: application/json
     "session": {
       "user": {
         "id": "u-12", "name": "محرر أخبار (تجريبي)", "email": "editor@example.test",
-        "roleId": "news", "departmentId": "dep-media", "active": true, "twoFactor": false,
+        "roleId": "news", "departmentId": "dep-media", "active": true, "twoFactor": false, "pending": false,
         "lastSeen": "2026-12-23T08:00:00.000Z", "overrides": []
       },
       "role": { "id": "news", "name": "محرر أخبار", "description": "…", "system": true, "grants": {} },
@@ -180,7 +182,10 @@ Content-Type: application/json
 - Sign-in failure returns the same message whether the email or the password is wrong. A deactivated account returns 403 only after the password is verified.
 - `/auth/forgot` returns the same success response even when the email is not registered.
 - The recovery link sent by email is `https://<site>/admin/#/?reset=<token>`. The token is single-use and short-lived.
-- `code` has 6 digits; an invalid code returns 422 on the `code` field. `challenge` is short-lived and single-use.
+- `code` has 5 digits; an invalid code returns 422 on the `code` field. `challenge` is short-lived and single-use, and stops working after 5 wrong codes.
+- `/auth/resend` sends a new code and cancels the previous one. Once a minute at most, otherwise 429.
+- **First sign-in with a temporary password:** there is no session until the email is verified. `login` returns `firstLogin: true` and sends the code. `verify` then returns `{ setup }` without cookies. `activate` takes `setup` as `token`, with the new password, and starts the session. Reusing the temporary password returns 422 on `password`; an expired `setup` returns 401.
+- An expired temporary password returns 403, and only when it is correct.
 - Passwords need at least 12 characters, with errors on `next` or `password`. A wrong current password is reported on `current`.
 - Changing or recovering a password, or deactivating an account, ends the user's other sessions.
 - Two-factor codes are sent by email. No authenticator app is used.
@@ -409,14 +414,17 @@ The English content in `src/content/en.ts` is not managed from the dashboard at 
 | `DELETE /admin/taxonomies/:id` | `taxonomies.delete` | `null`, or 409 if in use |
 | `GET /admin/users/names` | Any signed-in staff member | `[{ id, name, active }]`. Includes deactivated accounts so their names can be shown. Assigning to one returns 422 |
 | `GET /admin/users` | `users.view` | `User[]` |
-| `POST /admin/users`, `PATCH /admin/users/:id` | `users.create`, `edit` | `User` |
+| `POST /admin/users` | `users.create` | `{ user, temporaryPassword }` |
+| `PATCH /admin/users/:id` | `users.edit` | `User` |
+| `POST /admin/users/:id/temporary-password` | `users.edit` | `{ temporaryPassword }`, or 409 once the account is active |
 | `POST /admin/users/:id/send-reset` | `users.edit` | `null` |
 | `GET /admin/roles` | `roles.view` | `Role[]` |
 | `POST /admin/roles`, `PATCH /admin/roles/:id` | `roles.create`, `edit` | `Role` |
 | `DELETE /admin/roles/:id` | `roles.delete` | `null` |
 
 - `Term.kind` is `category, tag, region` or `department`. Names are unique within a kind, after Arabic normalisation.
-- Creating a user sends them a link to set their password. Staff never enter a password for someone else, and no response contains one.
+- Creating a user generates a temporary password on the server, valid for 48 hours. The administrator sees it once, in the response. It is stored only as a hash and never logged.
+- `User.pending` stays `true` until the owner verifies the email and chooses a password. After that, an administrator can only send a reset link. `send-reset` on a `pending` account returns 409.
 - Errors are reported on `name, email, roleId`. Email addresses are unique, ignoring case.
 - Users are deactivated (`active: false`), never deleted, so the record of who did what is preserved.
 - A built-in role (`system: true`), or a role still assigned to users, cannot be deleted: 409.
@@ -551,6 +559,7 @@ These are suggestions from the frontend side. The decision belongs to the backen
 - [ ] An internal note does not appear in message tracking.
 - [ ] A user with `users.edit` cannot grant a permission they do not hold.
 - [ ] Deactivating an account ends its sessions immediately.
+- [ ] A temporary password alone never starts a session, and stops working once a new one is chosen.
 - [ ] The frontend, running with `VITE_API_URL`, completes a full cycle: draft, review, return, approve, publish.
 
 ## Appendix A: Default permissions
@@ -852,6 +861,8 @@ export interface User {
   departmentId: string
   active: boolean
   twoFactor: boolean
+  /** Has not verified the email and replaced the temporary password yet. */
+  pending: boolean
   lastSeen: string
   overrides: Override[]
 }
