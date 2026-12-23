@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MoreHorizontal, Pencil, Plus, Trash2, UserCheck, UserX, KeyRound } from 'lucide-react'
+import { Copy, MoreHorizontal, Pencil, Plus, Trash2, UserCheck, UserX, KeyRound } from 'lucide-react'
 import { api } from '../../cms/api'
 import { fmtAgo } from '../../cms/format'
 import { toApiError, useQuery } from '../../cms/hooks'
@@ -10,7 +10,45 @@ import type { Action, Module, Override, Role, User } from '../../cms/types'
 import { useAdmin } from '../ctx'
 import { Badge, Btn, Dialog, Failed, Head, IconBtn, MoreMenu, Panel, SelectField, Skeleton, TextField } from '../ui'
 
-function Edit({ u, roles, onClose, onDone }: { u: Partial<User>; roles: Role[]; onClose: () => void; onDone: () => void }) {
+type Handover = { user: User; temporaryPassword: string }
+
+/** The server shows a temporary password once, so this is the only chance to copy it. */
+function TemporaryPassword({ h, onClose }: { h: Handover; onClose: () => void }) {
+  const { toast } = useAdmin()
+  const copy = async () => {
+    const text = `رابط اللوحة: ${location.origin}/admin/\nالبريد: ${h.user.email}\nكلمة المرور المؤقتة: ${h.temporaryPassword}`
+    try {
+      await navigator.clipboard.writeText(text)
+      toast('نُسخت بيانات الدخول')
+    } catch {
+      toast('تعذر النسخ. حدد الكلمة وانسخها يدويًا.', 'bad')
+    }
+  }
+  return (
+    <Dialog
+      title="كلمة المرور المؤقتة"
+      onClose={onClose}
+      foot={
+        <>
+          <Btn tone="main" icon={Copy} onClick={copy}>
+            انسخ بيانات الدخول
+          </Btn>
+          <Btn onClick={onClose}>تم</Btn>
+        </>
+      }
+    >
+      <p>سلّمها إلى {h.user.name}. لن تظهر مرة أخرى بعد إغلاق هذه النافذة.</p>
+      <p className="a-secret">
+        <bdi dir="ltr">{h.temporaryPassword}</bdi>
+      </p>
+      <p className="a-soft">
+        تعمل لمدة 48 ساعة. عند أول دخول يصل رمز إلى <bdi>{h.user.email}</bdi>، ثم يختار صاحب الحساب كلمة مرور خاصة به.
+      </p>
+    </Dialog>
+  )
+}
+
+function Edit({ u, roles, onClose, onDone }: { u: Partial<User>; roles: Role[]; onClose: () => void; onDone: (h?: Handover) => void }) {
   const { terms, toast, refreshShared, session } = useAdmin()
   const [v, setV] = useState<Partial<User>>({ name: '', email: '', roleId: '', departmentId: '', overrides: [], ...u })
   const [error, setError] = useState<ApiError>()
@@ -21,10 +59,10 @@ function Edit({ u, roles, onClose, onDone }: { u: Partial<User>; roles: Role[]; 
   const save = async () => {
     setBusy(true)
     try {
-      await api.users.save(v)
+      const made = u.id ? void (await api.users.save(v)) : await api.users.create(v)
       toast(u.id ? 'حُفظ الحساب' : 'أُنشئ الحساب')
       refreshShared()
-      onDone()
+      onDone(made)
       onClose()
     } catch (e) {
       setError(toApiError(e))
@@ -53,7 +91,7 @@ function Edit({ u, roles, onClose, onDone }: { u: Partial<User>; roles: Role[]; 
     >
       <div className="a-grid">
         <TextField label="الاسم الكامل" value={v.name ?? ''} onChange={(name) => setV({ ...v, name })} error={er.name} />
-        <TextField label="البريد الإلكتروني" type="email" dir="ltr" value={v.email ?? ''} onChange={(email) => setV({ ...v, email })} error={er.email} hint={u.id ? undefined : 'يصله رابط لاختيار كلمة المرور.'} />
+        <TextField label="البريد الإلكتروني" type="email" dir="ltr" value={v.email ?? ''} onChange={(email) => setV({ ...v, email })} error={er.email} hint={u.id ? undefined : 'يصله رمز التحقق عند أول دخول، فتأكد من صحته.'} />
         <SelectField
           label="الدور"
           empty="اختر الدور"
@@ -91,6 +129,7 @@ export function Users() {
     return { users, roles }
   }, 'users')
   const [edit, setEdit] = useState<Partial<User>>()
+  const [handover, setHandover] = useState<Handover>()
   const mayEdit = can('users', 'edit')
   const toggle = async (u: User) => {
     if (u.active && !(await ask({ title: `إيقاف حساب ${u.name}؟`, body: 'سيخرج من كل أجهزته ولن يستطيع الدخول. محتواه يبقى كما هو.', confirm: 'أوقف الحساب', danger: true }))) return
@@ -106,6 +145,13 @@ export function Users() {
     try {
       await api.users.sendReset(u.id)
       toast('أُرسل رابط الاستعادة')
+    } catch (e) {
+      toast(toApiError(e).message, 'bad')
+    }
+  }
+  const reissue = async (user: User) => {
+    try {
+      setHandover({ user, ...(await api.users.temporaryPassword(user.id)) })
     } catch (e) {
       toast(toApiError(e).message, 'bad')
     }
@@ -161,7 +207,7 @@ export function Users() {
                     <td data-label="الإدارة">{terms.find((t) => t.id === u.departmentId)?.name}</td>
                     <td data-label="الحالة">
                       <span className="a-badges">
-                        <Badge tone={u.active ? 'ok' : 'bad'}>{u.active ? 'نشط' : 'موقوف'}</Badge>
+                        {u.active && u.pending ? <Badge tone="warn">بانتظار التحقق</Badge> : <Badge tone={u.active ? 'ok' : 'bad'}>{u.active ? 'نشط' : 'موقوف'}</Badge>}
                         {u.twoFactor ? <Badge tone="info">بخطوتين</Badge> : null}
                       </span>
                     </td>
@@ -173,7 +219,7 @@ export function Users() {
                           icon={MoreHorizontal}
                           items={[
                             { label: 'تعديل', icon: Pencil, onClick: () => setEdit(u) },
-                            { label: 'إرسال رابط استعادة', icon: KeyRound, onClick: () => reset(u) },
+                            u.active && (u.pending ? { label: 'كلمة مرور مؤقتة جديدة', icon: KeyRound, onClick: () => reissue(u) } : { label: 'إرسال رابط استعادة', icon: KeyRound, onClick: () => reset(u) }),
                             u.id !== session.user.id && { label: u.active ? 'إيقاف الحساب' : 'تفعيل الحساب', icon: u.active ? UserX : UserCheck, danger: u.active, onClick: () => toggle(u) },
                           ]}
                         />
@@ -186,7 +232,8 @@ export function Users() {
           </div>
         )}
       </Panel>
-      {edit ? <Edit u={edit} roles={data?.roles ?? []} onClose={() => setEdit(undefined)} onDone={() => void reload()} /> : null}
+      {edit ? <Edit u={edit} roles={data?.roles ?? []} onClose={() => setEdit(undefined)} onDone={(h) => (setHandover(h), void reload())} /> : null}
+      {handover ? <TemporaryPassword h={handover} onClose={() => setHandover(undefined)} /> : null}
     </>
   )
 }

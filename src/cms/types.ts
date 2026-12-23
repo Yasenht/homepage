@@ -242,6 +242,8 @@ export interface User {
   departmentId: string
   active: boolean
   twoFactor: boolean
+  /** Has not verified the email and replaced the temporary password yet. */
+  pending: boolean
   lastSeen: string
   overrides: Override[]
 }

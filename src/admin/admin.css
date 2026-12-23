@@ -2042,6 +2042,28 @@ select {
 .a-login-form form .a-btn {
   margin-block-start: 8px;
 }
+.a-login-lead {
+  margin-block-end: 16px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.a-field input.a-code {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.35em;
+  text-align: center;
+}
+.a-secret {
+  margin-block: 12px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--muted);
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: center;
+  user-select: all;
+}
 .a-login-demo {
   margin-block-start: 32px;
   padding-block-start: 24px;

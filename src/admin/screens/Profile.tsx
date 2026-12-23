@@ -11,13 +11,13 @@ export function Profile({ signOut }: { signOut: () => void }) {
   const [two, setTwo] = useState(user.twoFactor)
   const [cur, setCur] = useState('')
   const [next, setNext] = useState('')
-  const [bad, setBad] = useState('')
+  const [bad, setBad] = useState<{ current?: string; next?: string }>({})
   const [busy, setBusy] = useState(false)
   const sessions = useQuery(api.auth.sessions, 'sessions')
   const change = async (e: FormEvent) => {
     e.preventDefault()
     setBusy(true)
-    setBad('')
+    setBad({})
     try {
       await api.auth.password(cur, next)
       setCur('')
@@ -25,7 +25,7 @@ export function Profile({ signOut }: { signOut: () => void }) {
       toast('تغيّرت كلمة المرور')
     } catch (x) {
       const err = toApiError(x)
-      setBad(err.fields.next ?? err.message)
+      setBad(err.fields.current || err.fields.next ? err.fields : { next: err.message })
     } finally {
       setBusy(false)
     }
@@ -81,8 +81,8 @@ export function Profile({ signOut }: { signOut: () => void }) {
         <div>
           <Panel title="كلمة المرور">
             <form onSubmit={change}>
-              <TextField label="الحالية" type="password" dir="ltr" autoComplete="current-password" required value={cur} onChange={setCur} />
-              <TextField label="الجديدة" type="password" dir="ltr" autoComplete="new-password" required value={next} onChange={setNext} error={bad} hint="12 حرفًا على الأقل" />
+              <TextField label="الحالية" type="password" dir="ltr" autoComplete="current-password" required value={cur} onChange={setCur} error={bad.current} />
+              <TextField label="الجديدة" type="password" dir="ltr" autoComplete="new-password" required value={next} onChange={setNext} error={bad.next} hint="12 حرفًا على الأقل" />
               <Btn type="submit" tone="main" busy={busy}>
                 غيّر كلمة المرور
               </Btn>

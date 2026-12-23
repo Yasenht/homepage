@@ -2,7 +2,7 @@
  * Demo adapter: answers the same requests as the real server, from the browser's own storage.
  * It exists so the interface can be reviewed before the backend is ready; it is never loaded when VITE_API_URL is set.
  */
-import { dayKey, fold, slugify, uid } from './format'
+import { CODE_LENGTH, dayKey, fold, slugify, uid } from './format'
 import { ApiError, type Method, type Query, type Transport } from './http'
 import { DOC_KIND, STATUS } from './labels'
 import { allows, effectiveGrants } from './permissions'
@@ -463,18 +463,41 @@ const on = (method: Method, path: string, h: Handler) =>
   routes.push([method, new RegExp(`^${path.replace(/:\w+/g, '([^/]+)')}$`), h])
 
 /* ---------- Sign-in ---------- */
+/** Kept as typed only because this is a demo; the server stores a hash. */
+const temporaryPasswords = (db: DB) => (db.temporaryPasswords ??= {})
+const issueTemporary = (db: DB, id: string) => {
+  const letters = '23456789abcdefghjkmnpqrstuvwxyz'
+  const raw = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => letters[b % letters.length]).join('')
+  return (temporaryPasswords(db)[id] = raw.match(/.{4}/g)!.join('-'))
+}
 on('POST', '/auth/login', (c) => {
   const u = c.db.users.find((x) => x.email === String(c.body.email).trim().toLowerCase())
   if (!u || !c.body.password) throw new ApiError(401, 'البريد أو كلمة المرور غير صحيحة.')
   if (!u.active) throw new ApiError(403, 'هذا الحساب موقوف. تواصل مع مدير النظام.')
-  if (u.twoFactor) return { twoFactor: true, challenge: u.id }
+  const temporary = temporaryPasswords(c.db)[u.id]
+  if (u.pending && c.body.password !== temporary) throw new ApiError(401, 'البريد أو كلمة المرور غير صحيحة.')
+  if (u.pending || u.twoFactor || c.db.settings.requireTwoFactor) return { twoFactor: true, challenge: u.id, firstLogin: u.pending }
   sessionStorage.setItem(SESSION, u.id)
   u.lastSeen = now()
   return { twoFactor: false, session: sessionOf(c.db) }
 })
 on('POST', '/auth/verify', (c) => {
-  if (!/^\d{6}$/.test(c.body.code)) bad({ code: 'الرمز مكوّن من 6 أرقام.' }, 'الرمز مكوّن من 6 أرقام.')
+  const wrong = `الرمز مكوّن من ${CODE_LENGTH} أرقام.`
+  if (!new RegExp(`^\\d{${CODE_LENGTH}}$`).test(c.body.code)) bad({ code: wrong }, wrong)
+  if (c.db.users.find((u) => u.id === c.body.challenge)?.pending) return { setup: c.body.challenge }
   sessionStorage.setItem(SESSION, c.body.challenge)
+  return sessionOf(c.db)
+})
+on('POST', '/auth/resend', (c) => ({ challenge: c.body.challenge }))
+on('POST', '/auth/activate', (c) => {
+  const u = c.db.users.find((x) => x.id === c.body.token && x.pending) ?? missing()
+  const { password } = c.body
+  if (String(password).length < 12) bad({ password: 'استخدم 12 حرفًا على الأقل.' })
+  if (password === temporaryPasswords(c.db)[u.id]) bad({ password: 'اختر كلمة مرور غير المؤقتة.' })
+  u.pending = false
+  u.lastSeen = now()
+  delete temporaryPasswords(c.db)[u.id]
+  sessionStorage.setItem(SESSION, u.id)
   return sessionOf(c.db)
 })
 on('POST', '/auth/forgot', () => null)
@@ -792,13 +815,20 @@ const saveUser = (c: Ctx) => {
     log(c, 'عدّل حساب', 'users', old.name, '/users')
     return old
   }
-  const u: User = { ...next, id: uid(), active: true, twoFactor: false, lastSeen: '', overrides: next.overrides ?? [] }
+  const u: User = { ...next, id: uid(), active: true, twoFactor: false, pending: true, lastSeen: '', overrides: next.overrides ?? [] }
   c.db.users.push(u)
   log(c, 'أنشأ حساب', 'users', u.name, '/users')
-  return u
+  return { user: u, temporaryPassword: issueTemporary(c.db, u.id) }
 }
 on('POST', '/admin/users', saveUser)
 on('PATCH', '/admin/users/:id', saveUser)
+on('POST', '/admin/users/:id/temporary-password', (c) => {
+  need(c, 'users', 'edit')
+  const u = c.db.users.find((x) => x.id === c.p[0]) ?? missing()
+  if (!u.pending) throw new ApiError(409, 'فعّل صاحب الحساب حسابه. أرسل له رابط استعادة.')
+  log(c, 'أصدر كلمة مرور مؤقتة إلى', 'users', u.name, '/users')
+  return { temporaryPassword: issueTemporary(c.db, u.id) }
+})
 on('POST', '/admin/users/:id/send-reset', (c) => {
   need(c, 'users', 'edit')
   throw new ApiError(501, 'إرسال البريد يحتاج إلى الخادم، وهو غير متاح في الوضع التجريبي.')
