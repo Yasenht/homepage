@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react'
 import type { Content } from '../content/types'
 import { Accented, Eyebrow } from './ui'
 
-export default function Services({ t }: { t: Content }) {
+export default function Services({ t, n = 2 }: { t: Content; n?: number }) {
   const s = t.services
   const [open, setOpen] = useState(0)
 
@@ -12,7 +12,7 @@ export default function Services({ t }: { t: Content }) {
       <div className="shell">
         <div className="section-head">
           <div>
-            <Eyebrow n={2}>{s.label}</Eyebrow>
+            <Eyebrow n={n}>{s.label}</Eyebrow>
             <h2 id="services-title" className="h2">
               <Accented before={s.titleBefore} accent={s.titleAccent} after={s.titleAfter} />
             </h2>

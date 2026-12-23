@@ -44,7 +44,7 @@ export default function Menu({ t, open, onClose }: { t: Content; open: boolean; 
           <ol className="menu-list">
             {t.nav.map((item, i) => (
               <li key={item.id} style={{ '--i': i } as CSSProperties}>
-                <a href={`#${item.id}`} onClick={onClose}>
+                <a href={item.href ?? `#${item.id}`} onClick={onClose}>
                   <span className="menu-num" aria-hidden="true">
                     {String(i + 1).padStart(2, '0')}
                   </span>
@@ -56,14 +56,18 @@ export default function Menu({ t, open, onClose }: { t: Content; open: boolean; 
           </ol>
         </nav>
         <div className="menu-foot">
-          <a href={`mailto:${t.contact.email}`}>{t.contact.email}</a>
-          <a href={t.contact.phoneHref} dir="ltr">
-            {t.contact.phone}
-          </a>
-          <a href={t.contact.facebook} target="_blank" rel="noopener noreferrer">
-            {t.contact.facebookLabel}
-            <span className="sr-only"> ({t.ui.external})</span>
-          </a>
+          {t.contact.email ? <a href={`mailto:${t.contact.email}`}>{t.contact.email}</a> : null}
+          {t.contact.phone ? (
+            <a href={t.contact.phoneHref} dir="ltr">
+              {t.contact.phone}
+            </a>
+          ) : null}
+          {t.contact.facebook ? (
+            <a href={t.contact.facebook} target="_blank" rel="noopener noreferrer">
+              {t.contact.facebookLabel}
+              <span className="sr-only"> ({t.ui.external})</span>
+            </a>
+          ) : null}
         </div>
       </div>
     </div>

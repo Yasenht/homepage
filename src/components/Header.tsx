@@ -34,11 +34,11 @@ function useTheme() {
 
 export function Brand({ t }: { t: Content }) {
   return (
-    <a className="brand" href="#home" aria-label={t.brand.full}>
-      <img src="/brand/logo-mark-160.png" alt="" width="44" height="44" />
+    <a className="brand" href={t.homeHref ?? '#home'} aria-label={t.brand.full}>
+      <img src={t.brand.logo || '/brand/logo-mark-160.png'} alt="" width="44" height="44" />
       <span className="brand-text" aria-hidden="true" translate="no">
         <span>{t.brand.line1}</span>
-        <span>{t.brand.line2}</span>
+        {t.brand.line2 ? <span>{t.brand.line2}</span> : null}
       </span>
     </a>
   )
@@ -65,17 +65,19 @@ export default function Header({
           <ul>
             {t.nav.map((item) => (
               <li key={item.id}>
-                <a href={`#${item.id}`}>{item.label}</a>
+                <a href={item.href ?? `#${item.id}`}>{item.label}</a>
               </li>
             ))}
           </ul>
         </nav>
 
         <div className="header-actions">
-          <a className="lang-pill" href={t.ui.switchLangHref} hrefLang={t.ui.switchLangCode} lang={t.ui.switchLangCode}>
-            <Globe size={16} strokeWidth={1.75} aria-hidden="true" />
-            <span>{t.ui.switchLang}</span>
-          </a>
+          {t.ui.switchLangHref ? (
+            <a className="lang-pill" href={t.ui.switchLangHref} hrefLang={t.ui.switchLangCode} lang={t.ui.switchLangCode}>
+              <Globe size={16} strokeWidth={1.75} aria-hidden="true" />
+              <span>{t.ui.switchLang}</span>
+            </a>
+          ) : null}
           <button
             type="button"
             className="icon-btn"
@@ -84,7 +86,7 @@ export default function Header({
           >
             {dark ? <Sun size={18} strokeWidth={1.75} aria-hidden="true" /> : <Moon size={18} strokeWidth={1.75} aria-hidden="true" />}
           </button>
-          <a className="header-cta" href="#projects" tabIndex={scrolled ? 0 : -1} aria-hidden={!scrolled}>
+          <a className="header-cta" href={t.ui.headerCtaHref ?? '#projects'} tabIndex={scrolled ? 0 : -1} aria-hidden={!scrolled}>
             <span className="dot" aria-hidden="true" />
             {t.ui.headerCta}
           </a>

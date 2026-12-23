@@ -38,7 +38,7 @@ function useWordReveal() {
   return ref
 }
 
-export default function About({ t }: { t: Content }) {
+export default function About({ t, n = 1 }: { t: Content; n?: number }) {
   const a = t.about
   const ref = useWordReveal()
   const words = a.statement.split(' ')
@@ -52,7 +52,7 @@ export default function About({ t }: { t: Content }) {
           {a.label}
         </h2>
         <div aria-hidden="true">
-          <Eyebrow n={1}>{a.label}</Eyebrow>
+          <Eyebrow n={n}>{a.label}</Eyebrow>
         </div>
         <p ref={ref} className="manifesto">
           {words.map((w, i) => (
