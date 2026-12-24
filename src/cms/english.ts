@@ -22,7 +22,9 @@ export const isBlankMenus = (m: Menus) => !m.header.length && !m.footer.length
 
 /** The built-in English page as an editable draft, so staff change it instead of starting from nothing. */
 export function englishHome(): HomeConfig {
-  const entry = (title: string, body: string, extra = ''): HomeEntry => ({ id: uid(), title, body, extra, mediaId: '' })
+  // Fixed ids: the page of a service keeps its address before staff publish this side, and after.
+  let n = 0
+  const entry = (title: string, body: string, extra = ''): HomeEntry => ({ id: `en-${++n}`, title, body, extra, mediaId: '' })
   const section = (id: HomeSectionId, visible: boolean, x: Partial<HomeSection>): HomeSection => ({
     id,
     visible,

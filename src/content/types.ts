@@ -12,6 +12,8 @@ export interface Service {
   title: string
   body: string
   tags: string[]
+  /** Its own page. Without one it opens in place. */
+  href?: string
 }
 
 export interface ProjectSite {

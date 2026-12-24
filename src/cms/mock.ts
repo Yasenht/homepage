@@ -35,6 +35,15 @@ const KEY = 'jehaz-cms-demo-v1'
 const SESSION = 'jehaz-cms-session'
 const TYPES: ContentType[] = ['news', 'posts', 'projects', 'pages', 'documents']
 
+/** Every entry carries the keys of its page, always in this order: the dashboard compares drafts as text. */
+const withPages = (h: HomeConfig): HomeConfig => ({
+  ...h,
+  sections: h.sections.map((s) => ({
+    ...s,
+    entries: s.entries.map(({ id, title, body, extra, mediaId, details = '', mediaIds = [], branchIds = [] }) => ({ id, title, body, extra, mediaId, details, mediaIds, branchIds })),
+  })),
+})
+
 /** What the server's migration does: an empty English side, also for demo data stored before it existed. */
 function complete(db: DB) {
   if (!db.homeEn) {
@@ -58,6 +67,13 @@ function complete(db: DB) {
       if (grants) r.grants.branches ??= grants
     }
   }
+  for (const b of db.branches) {
+    b.description ??= ''
+    b.descriptionEn ??= ''
+    b.mediaIds ??= []
+  }
+  for (const h of [db.home, db.homeEn]) h.draft = withPages(h.draft)
+  for (const h of [db.home, db.homeEn]) h.live = withPages(h.live)
   for (const m of db.media) {
     m.altEn ??= ''
     m.creditEn ??= ''
@@ -395,6 +411,7 @@ function usage(db: DB, mediaId: string) {
       .map((it) => ({ label: it.fields.title || 'بدون عنوان', href: `/${it.type}/${it.id}`, live: has(it.live) })),
     ...(has(db.home) ? [{ label: 'الصفحة الرئيسية', href: '/home', live: has(db.home.live) }] : []),
     ...(has(db.homeEn) ? [{ label: 'الصفحة الإنجليزية', href: '/home', live: has(db.homeEn!.live) }] : []),
+    ...(db.branches ?? []).filter((b) => has(b.mediaIds)).map((b) => ({ label: b.name, href: '/branches', live: b.visible })),
     ...(has([db.settings.logoId, db.settings.faviconId]) ? [{ label: 'إعدادات الموقع', href: '/settings', live: true }] : []),
   ]
 }
@@ -736,7 +753,7 @@ for (const side of SIDES) {
     return state(c)
   }
   on('GET', `/admin/home${side.path}`, (c) => (need(c, 'home', 'view'), state(c)))
-  on('PUT', `/admin/home${side.path}`, (c) => write(c, 'edit', () => (home(c).draft = c.body.draft), 'عدّل مسودة'))
+  on('PUT', `/admin/home${side.path}`, (c) => write(c, 'edit', () => (home(c).draft = withPages(c.body.draft)), 'عدّل مسودة'))
   on('POST', `/admin/home${side.path}/publish`, (c) => write(c, 'publish', () => (home(c).live = structuredClone(home(c).draft)), 'نشر'))
   on('POST', `/admin/home${side.path}/discard`, (c) => write(c, 'edit', () => (home(c).draft = structuredClone(home(c).live)), 'تجاهل تعديلات'))
   on('GET', `/admin/menus${side.path}`, (c) => (need(c, 'menus', 'view'), c.db[side.menus]))
@@ -864,16 +881,16 @@ const saveBranch = (c: Ctx) => {
   need(c, 'branches', c.p[0] ? 'edit' : 'create')
   const list = branches(c)
   const old = c.p[0] ? (list.find((b) => b.id === c.p[0]) ?? missing()) : undefined
-  const next = { ...old, ...c.body, id: old?.id ?? `br-${uid()}` } as Branch
+  const next = { mediaIds: [], ...old, ...c.body, id: old?.id ?? `br-${uid()}` } as Branch
   for (const k of BRANCH_TEXT) next[k] = (next[k] ?? '').trim()
   const e = checkBranch(next, c.db.settings.language === 'ar-en')
   if (Object.keys(e).length) bad(e)
-  if (old?.isMain && !next.isMain) conflict('status_conflict', 'لا بد من فرع رئيسي. افتح الفرع الآخر واجعله رئيسيًا.')
+  if (old?.isMain && !next.isMain) conflict('status_conflict', 'لا بد من موقع رئيسي. افتح الموقع الآخر واجعله رئيسيًا.')
   if (!list.length) next.isMain = true
   if (next.isMain) for (const b of list) b.isMain = false
   if (old) Object.assign(old, next)
   else list.push(next)
-  log(c, old ? 'عدّل فرع' : 'أضاف فرع', 'branches', next.name, '/branches')
+  log(c, old ? 'عدّل موقع خدمة' : 'أضاف موقع خدمة', 'branches', next.name, '/branches')
   return next
 }
 on('GET', '/admin/branches', (c) => (need(c, 'branches', 'view'), branches(c)))
@@ -882,7 +899,7 @@ on('PUT', '/admin/branches/order', (c) => {
   need(c, 'branches', 'edit')
   const ids: string[] = c.body.ids ?? []
   const list = branches(c)
-  if (ids.length !== list.length || !list.every((b) => ids.includes(b.id))) conflict('version_conflict', 'تغيّرت قائمة الفروع. حدّث الصفحة ثم أعد الترتيب.')
+  if (ids.length !== list.length || !list.every((b) => ids.includes(b.id))) conflict('version_conflict', 'تغيّرت قائمة المواقع. حدّث الصفحة ثم أعد الترتيب.')
   c.db.branches = ids.map((x) => list.find((b) => b.id === x)!)
   return c.db.branches
 })
@@ -890,9 +907,9 @@ on('PATCH', '/admin/branches/:id', saveBranch)
 on('DELETE', '/admin/branches/:id', (c) => {
   need(c, 'branches', 'delete')
   const b = branches(c).find((x) => x.id === c.p[0]) ?? missing()
-  if (b.isMain && branches(c).length > 1) conflict('status_conflict', 'هذا هو الفرع الرئيسي. اجعل فرعًا آخر رئيسيًا ثم احذفه.')
+  if (b.isMain && branches(c).length > 1) conflict('status_conflict', 'هذا هو الموقع الرئيسي. اجعل موقعًا آخر رئيسيًا ثم احذفه.')
   c.db.branches = branches(c).filter((x) => x !== b)
-  log(c, 'حذف فرع', 'branches', b.name, '/branches')
+  log(c, 'حذف موقع خدمة', 'branches', b.name, '/branches')
   return null
 })
 on('GET', '/admin/users/names', (c) => (me(c), c.db.users.map(({ id, name, active }) => ({ id, name, active }))))

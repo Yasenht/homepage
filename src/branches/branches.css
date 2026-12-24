@@ -1,9 +1,8 @@
-/* "Our branches": a dotted map, the list and a card. Colours come from the site's own tokens. */
+/* "Our service locations": a dotted map, the list and a card. Colours come from the site's own tokens. */
 .branches {
   --br-primary: var(--accent);
   --br-on-primary: #ffffff;
   --br-dot: #b3c3d1;
-  --br-idle: #b3c3d1;
   --br-row: color-mix(in oklab, var(--accent) 8%, transparent);
   --br-disc: 40px;
   --br-pt: 12px;
@@ -11,7 +10,6 @@
 .dark .branches {
   --br-on-primary: #03101e;
   --br-dot: #35536f;
-  --br-idle: #35536f;
   --br-row: color-mix(in oklab, var(--accent) 13%, transparent);
 }
 .branches h3,
@@ -223,12 +221,12 @@
   outline-offset: -2px;
   border-radius: 16px;
 }
-.br-row[aria-pressed='true'] {
+.br-row.is-on {
   background: var(--br-row);
   border-color: var(--line);
 }
 @media (hover: hover) {
-  .br-row:not([aria-pressed='true']):hover {
+  .br-row:not(.is-on):hover {
     background: color-mix(in oklab, var(--accent) 4%, transparent);
   }
 }
@@ -277,15 +275,13 @@
 }
 .br-status {
   flex: none;
-  width: 8px;
-  height: 8px;
   margin-inline-end: 4px;
-  border-radius: 999px;
-  background: var(--br-idle);
-  transition: background-color 300ms var(--ease);
+  color: var(--ink-2);
+  transition: color 300ms var(--ease);
 }
-[aria-pressed='true'] > .br-status {
-  background: var(--br-primary);
+
+.is-on > .br-status {
+  color: var(--br-primary);
 }
 
 .br-find,

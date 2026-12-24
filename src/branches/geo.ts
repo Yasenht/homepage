@@ -95,8 +95,8 @@ export function nearest(branches: Branch[], lat: number, lng: number) {
 }
 
 export function countLabel(n: number, lang: Lang) {
-  if (lang === 'en') return n === 1 ? '1 branch in Libya' : `${n} branches across Libya`
+  if (lang === 'en') return n === 1 ? '1 location in Libya' : `${n} locations across Libya`
   const r = n % 100
-  const noun = n === 1 ? 'فرع واحد' : n === 2 ? 'فرعان' : r >= 3 && r <= 10 ? `${n} فروع` : r >= 11 ? `${n} فرعًا` : `${n} فرع`
+  const noun = n === 1 ? 'موقع واحد' : n === 2 ? 'موقعان' : r >= 3 && r <= 10 ? `${n} مواقع` : r >= 11 ? `${n} موقعًا` : `${n} موقع`
   return `${noun} في أنحاء ليبيا`
 }

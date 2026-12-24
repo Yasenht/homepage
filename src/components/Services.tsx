@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import type { Content } from '../content/types'
-import { Accented, Eyebrow } from './ui'
+import { Accented, Arrow, Eyebrow } from './ui'
 
 export default function Services({ t, n = 2 }: { t: Content; n?: number }) {
   const s = t.services
@@ -24,6 +24,23 @@ export default function Services({ t, n = 2 }: { t: Content; n?: number }) {
           {s.items.map((item, i) => {
             const isOpen = open === i
             const id = `service-${i}`
+            if (item.href)
+              return (
+                <li key={item.href} className="acc-row is-link">
+                  <h3>
+                    <a className="acc-trigger" href={item.href}>
+                      <span className="acc-num" aria-hidden="true">
+                        {String(i + 1).padStart(2, '0')}
+                      </span>
+                      <span className="acc-title">{item.title}</span>
+                      <span className="icon-circle" aria-hidden="true">
+                        <Arrow dir={t.dir} />
+                      </span>
+                    </a>
+                  </h3>
+                  {item.body ? <p>{item.body}</p> : null}
+                </li>
+              )
             return (
               <li key={item.title} className={`acc-row${isOpen ? ' is-open' : ''}`}>
                 <h3>

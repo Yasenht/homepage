@@ -467,6 +467,9 @@ X-CSRF-Token: …
 - `pageHref` فارغ، أو يبدأ بـ`https://` أو `/` أو `#`.
 - ما دام `language` هو `ar-en`، يحتاج كل نص عربي مكتوب إلى إنجليزيته: `nameEn, cityEn, addressEn, hoursEn`.
 - فرع رئيسي واحد دائمًا: أول فرع يصبح رئيسيًا، وحفظ فرع بـ`isMain: true` يلغيه عن غيره في المعاملة نفسها. إلغاؤه مباشرة، أو حذف الرئيسي مع وجود غيره، يرد 409 `status_conflict`.
+- اسمها في الصفحة الرئيسية «مواقع خدماتنا»، ولكل منها صفحة `/pages/#/branches/:id` تملؤها `description` و`descriptionEn` و`mediaIds`. ويخضع `description` لقاعدة الإنجليزية نفسها.
+- صفحة الخدمة `/pages/#/services/:id` تقرأ `details` و`mediaIds` و`branchIds` من عناصر قسم `services` في الصفحة الرئيسية.
+- لا ترسل اللوحة هذه المفاتيح الجديدة إلا بعد أن يعيدها الخادم.
 
 ## 11. لوحة البداية والنشاط والإشعارات والإعدادات
 
@@ -961,7 +964,7 @@ export interface Term {
   scope: ContentType | ''
 }
 
-/** An office of the institution, shown on the homepage map. */
+/** A place where the institution serves people: a point on the homepage map with a page of its own. */
 export interface Branch {
   id: string
   name: string
@@ -975,13 +978,17 @@ export interface Branch {
   hoursEn: string
   /** Which heading of the list it stands under. */
   group: 'tripoli' | 'outside'
-  /** Exactly one branch is the main one; it is selected when the page opens. */
+  /** Exactly one is the main one; it is selected when the page opens. */
   isMain: boolean
   lat: number
   lng: number
   phones: string[]
-  /** Link to a page about the branch; empty when there is none. */
+  /** An extra link on its page; empty when there is none. */
   pageHref: string
+  /** What its page tells visitors. These three are missing until the server knows them. */
+  description?: string
+  descriptionEn?: string
+  mediaIds?: string[]
   visible: boolean
 }
 
@@ -1021,6 +1028,10 @@ export interface HomeEntry {
   /** Tags for services, example for process steps, link for quick links and partners. */
   extra: string
   mediaId: string
+  /** The page of a service: its explanation, photos and locations. Missing until the server knows them. */
+  details?: string
+  mediaIds?: string[]
+  branchIds?: string[]
 }
 export interface HomeSection {
   id: HomeSectionId
