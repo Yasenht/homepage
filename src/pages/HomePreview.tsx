@@ -43,13 +43,26 @@ const BUILT_IN = ['about', 'services', 'projects', 'process']
 const NO_MENUS: Menus = { header: [], footer: [] }
 
 export async function loadHome(preview: boolean, lang: Lang) {
+  let partial: ApiError | undefined
+  /** One part that fails must not take the page down, nor pass for an empty one: `partial` tells that something is missing. */
+  const or = <T,>(p: Promise<T>, instead: T) =>
+    p.catch((e: unknown) => {
+      if (!(e instanceof ApiError)) throw e
+      if (e.status !== 404) partial = e
+      return instead
+    })
   // Started together: visitors wait for all of them.
-  const rest = Promise.all([api.public.list('news', { breaking: true, limit: 1, ...only(lang) }), lang === 'en' ? api.public.menus(lang).catch(() => NO_MENUS) : api.public.menus(), staffPages(lang).catch(() => []), api.public.branches().catch(() => [])])
+  const rest = Promise.all([
+    or(api.public.list('news', { breaking: true, limit: 1, ...only(lang) }).then((x) => x.results), []),
+    or(api.public.menus(lang), NO_MENUS),
+    or(staffPages(lang), []),
+    or(api.public.branches(), []),
+  ])
   rest.catch(() => {})
   const home = await homeConfig(preview, lang)
   if (!BUILT_IN.every((id) => home.sections.some((s) => s.id === id))) throw new Error('Incomplete homepage')
   const by = (id: string) => home.sections.find((s) => s.id === id)
-  const [projects, news, [breaking, menus, written, offices]] = await Promise.all([itemsFor(by('projects'), 'projects', lang), latest(by('news'), lang), rest])
+  const [projects, news, [breaking, menus, written, offices]] = await Promise.all([or(itemsFor(by('projects'), 'projects', lang), []), or(latest(by('news'), lang), []), rest])
   const ids = [
     home.hero.workerId,
     home.hero.waterId,
@@ -57,9 +70,9 @@ export async function loadHome(preview: boolean, lang: Lang) {
     ...home.sections.flatMap((s) => s.entries.map((e) => e.mediaId)),
     ...projects.flatMap((p) => p.fields.blocks.flatMap((b) => (b.type === 'gallery' ? b.mediaIds : []))),
   ].filter(Boolean)
-  const [own, newsCovers] = await Promise.all([api.public.media([...new Set(ids)]), covers(news)])
+  const [own, newsCovers] = await Promise.all([or(api.public.media([...new Set(ids)]), []), or(covers(news), {})])
   const media = { ...toMap(own), ...newsCovers }
-  return { preview, home, projects, news, breaking: inLang(breaking.results, lang)[0], menus, written, branches: branchesIn(offices, lang), media: mediaIn(media, lang) }
+  return { preview, home, projects, news, breaking: inLang(breaking, lang)[0], menus, written, branches: branchesIn(offices, lang), media: mediaIn(media, lang), partial }
 }
 
 function toProject(x: PublicItem, media: MediaMap, lang: Lang): Project {
@@ -310,7 +323,12 @@ export default function HomePreview() {
   const site = useSite()
   const lang = useLang()
   const live = query.get('live') === '1'
-  const { data, error, reload } = useQuery(() => loadHome(!live, lang), `${live}/${lang}`)
+  const { data, error, reload } = useQuery(async () => {
+    const d = await loadHome(!live, lang)
+    // Staff check their work here: better a clear message than a page with a part missing.
+    if (d.partial) throw d.partial
+    return d
+  }, `${live}/${lang}`)
   if (error) return <PageProblem error={error} retry={reload} />
   if (!data) return <Loading />
   return (
