@@ -1,9 +1,10 @@
 import { IS_DEMO } from './http'
-import type { Media } from './types'
+import type { Lang, Media } from './types'
 
 const TZ = 'Africa/Tripoli'
 
 const dateFmt = new Intl.DateTimeFormat('ar-LY', { day: 'numeric', month: 'long', year: 'numeric', timeZone: TZ })
+const dateFmtEn = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: TZ })
 const dateTimeFmt = new Intl.DateTimeFormat('ar-LY', {
   day: 'numeric',
   month: 'long',
@@ -11,6 +12,7 @@ const dateTimeFmt = new Intl.DateTimeFormat('ar-LY', {
   minute: '2-digit',
   timeZone: TZ,
 })
+const dateTimeFmtEn = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', timeZone: TZ })
 const partsFmt = new Intl.DateTimeFormat('en-CA', {
   year: 'numeric',
   month: '2-digit',
@@ -25,9 +27,9 @@ const rel = new Intl.RelativeTimeFormat('ar-LY', { numeric: 'auto' })
 /** Date-only values are anchored at noon so no time zone can move them to another day. */
 const toDate = (v: string) => new Date(v.length === 10 ? `${v}T12:00:00Z` : v)
 
-export const fmtDate = (v: string) => (v ? dateFmt.format(toDate(v)) : 'غير محدد')
-export const fmtDateTime = (v: string) => (v ? dateTimeFmt.format(toDate(v)) : 'غير محدد')
-export const fmtNumber = (n: number) => new Intl.NumberFormat('ar-LY').format(n)
+export const fmtDate = (v: string, lang: Lang = 'ar') => (lang === 'en' ? (v ? dateFmtEn.format(toDate(v)) : 'Not set') : v ? dateFmt.format(toDate(v)) : 'غير محدد')
+export const fmtDateTime = (v: string, lang: Lang = 'ar') => (v ? (lang === 'en' ? dateTimeFmtEn : dateTimeFmt).format(toDate(v)) : 'غير محدد')
+export const fmtNumber = (n: number, lang: Lang = 'ar') => new Intl.NumberFormat(lang === 'en' ? 'en-GB' : 'ar-LY').format(n)
 
 export function fmtAgo(v: string) {
   if (!v) return 'لم يحدث بعد'
@@ -39,9 +41,10 @@ export function fmtAgo(v: string) {
   return fmtDate(v)
 }
 
-export function fmtSize(bytes: number) {
+export function fmtSize(bytes: number, lang: Lang = 'ar') {
   if (!bytes) return ''
-  return bytes < 1024 * 1024 ? `${fmtNumber(Math.ceil(bytes / 1024))} ك.ب` : `${fmtNumber(Math.round(bytes / 104857.6) / 10)} م.ب`
+  const [kb, mb] = lang === 'en' ? ['KB', 'MB'] : ['ك.ب', 'م.ب']
+  return bytes < 1024 * 1024 ? `${fmtNumber(Math.ceil(bytes / 1024), lang)} ${kb}` : `${fmtNumber(Math.round(bytes / 104857.6) / 10, lang)} ${mb}`
 }
 
 /** Tripoli wall-clock value for <input type="datetime-local">. */

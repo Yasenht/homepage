@@ -1,11 +1,13 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, Eye, Plus, Trash2 } from 'lucide-react'
 import { api } from '../../cms/api'
+import { englishHome, isBlankHome } from '../../cms/english'
 import { fmtAgo, safeHref, uid } from '../../cms/format'
 import { toApiError, useQuery } from '../../cms/hooks'
 import { HOME_SECTION } from '../../cms/labels'
-import type { ContentItem, HomeConfig, HomeEntry, HomeSection, HomeSectionId, HomeState } from '../../cms/types'
+import type { ContentItem, HomeConfig, HomeEntry, HomeSection, HomeSectionId, HomeState, Lang } from '../../cms/types'
 import { useAdmin } from '../ctx'
+import { LangTabs, NoEnglishYet } from '../English'
 import { GalleryField, MediaField } from '../Media'
 import { Preview } from '../Preview'
 import { AreaField, Badge, Btn, Dialog, Empty, Failed, Head, IconBtn, move, NumberField, Panel, SearchField, Skeleton, TextField, Toggle } from '../ui'
@@ -19,10 +21,10 @@ const ENTRY: Partial<Record<HomeSectionId, { add: string; title: string; body: s
   partners: { add: 'أضف شريكًا', title: 'اسم الجهة', body: '', extra: 'رابط موقعها', media: true, hint: 'أضف الجهات بعد موافقتها على استخدام شعارها.' },
 }
 
-function ItemPicker({ type, chosen, onClose, onChoose }: { type: 'news' | 'projects'; chosen: string[]; onClose: () => void; onChoose: (ids: string[]) => void }) {
+function ItemPicker({ type, lang, chosen, onClose, onChoose }: { type: 'news' | 'projects'; lang: Lang; chosen: string[]; onClose: () => void; onChoose: (ids: string[]) => void }) {
   const [ids, setIds] = useState(chosen)
   const [search, setSearch] = useState('')
-  const { data, error, reload } = useQuery(() => api.public.list(type, { search, limit: 30 }), search)
+  const { data, error, reload } = useQuery(() => api.public.list(type, { search, limit: 30, lang: lang === 'en' ? lang : undefined }), search)
   return (
     <Dialog
       title={type === 'news' ? 'اختر الأخبار' : 'اختر المشاريع'}
@@ -52,18 +54,18 @@ function ItemPicker({ type, chosen, onClose, onChoose }: { type: 'news' | 'proje
           {data.results.map((x) => (
             <label key={x.id}>
               <input type="checkbox" checked={ids.includes(x.id)} onChange={(e) => setIds(e.target.checked ? [...ids, x.id] : ids.filter((y) => y !== x.id))} />
-              {x.fields.title}
+              {(lang === 'en' && x.fields.en?.title) || x.fields.title}
             </label>
           ))}
         </div>
       ) : (
-        <Empty title="لا توجد نتائج" />
+        <Empty title="لا توجد نتائج">{lang === 'en' ? <p>تظهر هنا العناصر المنشورة التي لها عنوان بالإنجليزية.</p> : null}</Empty>
       )}
     </Dialog>
   )
 }
 
-function Source({ s, set, titles, disabled }: { s: HomeSection; set: (x: Partial<HomeSection>) => void; titles: Map<string, ContentItem>; disabled: boolean }) {
+function Source({ s, lang, set, titles, disabled }: { s: HomeSection; lang: Lang; set: (x: Partial<HomeSection>) => void; titles: Map<string, ContentItem>; disabled: boolean }) {
   const [pick, setPick] = useState(false)
   const type = s.id as 'news' | 'projects'
   return (
@@ -87,11 +89,13 @@ function Source({ s, set, titles, disabled }: { s: HomeSection; set: (x: Partial
           <ol className="a-order">
             {s.itemIds.map((id, i) => {
               const it = titles.get(id)
+              const english = lang === 'en' && !!it?.live
               return (
                 <li key={id}>
                   <span>
-                    {it?.live?.title ?? it?.fields.title ?? 'عنصر محذوف'}
+                    {(english && it?.live?.en?.title) || (it?.live?.title ?? it?.fields.title ?? 'عنصر محذوف')}
                     {!it?.live ? <Badge tone="warn">غير منشور، ولن يظهر</Badge> : null}
+                    {english && !it?.live?.en?.title.trim() ? <Badge tone="warn">بلا نسخة إنجليزية، ولن يظهر</Badge> : null}
                   </span>
                   <IconBtn icon={ArrowUp} label="نقل إلى أعلى" disabled={i === 0} onClick={() => set({ itemIds: move(s.itemIds, i, i - 1) })} />
                   <IconBtn icon={ArrowDown} label="نقل إلى أسفل" disabled={i === s.itemIds.length - 1} onClick={() => set({ itemIds: move(s.itemIds, i, i + 1) })} />
@@ -105,7 +109,7 @@ function Source({ s, set, titles, disabled }: { s: HomeSection; set: (x: Partial
           </Btn>
         </>
       )}
-      {pick ? <ItemPicker type={type} chosen={s.itemIds} onClose={() => setPick(false)} onChoose={(itemIds) => set({ itemIds })} /> : null}
+      {pick ? <ItemPicker type={type} lang={lang} chosen={s.itemIds} onClose={() => setPick(false)} onChoose={(itemIds) => set({ itemIds })} /> : null}
     </>
   )
 }
@@ -152,29 +156,63 @@ function emptyNote(s: HomeSection) {
 }
 
 export function HomeManager() {
+  const { ask } = useAdmin()
+  const [lang, setLang] = useState<Lang>('ar')
+  const unsaved = useRef(false)
+  const change = async (l: Lang) => {
+    if (l === lang) return
+    if (unsaved.current && !(await ask({ title: 'الانتقال دون حفظ؟', body: 'ستفقد تعديلاتك التي لم تُحفظ في هذه الصفحة.', confirm: 'انتقل', danger: true }))) return
+    unsaved.current = false
+    setLang(l)
+  }
+  return <Loader key={lang} lang={lang} tabs={<LangTabs value={lang} onChange={change} />} unsaved={unsaved} toEnglish={() => void change('en')} />
+}
+
+interface Side {
+  lang: Lang
+  tabs: ReactNode
+  /** Tells the language switch whether leaving loses work. */
+  unsaved: RefObject<boolean>
+  toEnglish: () => void
+}
+
+function Loader(side: Side) {
   const { data, error, reload } = useQuery(async () => {
     const [state, news, projects] = await Promise.all([
-      api.home.get(),
+      api.home.get(side.lang),
       api.content.list('news', { limit: 100 }).catch(() => ({ results: [] as ContentItem[] })),
       api.content.list('projects', { limit: 100 }).catch(() => ({ results: [] as ContentItem[] })),
     ])
     return { state, titles: new Map([...news.results, ...projects.results].map((x) => [x.id, x])) }
   }, 'home')
-  if (error) return <Failed error={error} retry={reload} />
-  if (!data) return <Skeleton rows={8} />
-  return <Manager key={data.state.version} first={data.state} titles={data.titles} reload={reload} />
+  if (error || !data)
+    return (
+      <>
+        <Head title="الصفحة الرئيسية" />
+        {side.tabs}
+        {!error ? <Skeleton rows={8} /> : side.lang === 'en' && error.status === 404 ? <NoEnglishYet /> : <Failed error={error} retry={reload} />}
+      </>
+    )
+  return <Manager key={data.state.version} first={data.state} titles={data.titles} reload={reload} {...side} />
 }
 
-function Manager({ first, titles, reload }: { first: HomeState; titles: Map<string, ContentItem>; reload: () => void }) {
-  const { can, nameOf, toast, ask } = useAdmin()
+function Manager({ first, titles, reload, lang, tabs, unsaved, toEnglish }: { first: HomeState; titles: Map<string, ContentItem>; reload: () => void } & Side) {
+  const en = lang === 'en'
+  const { can, nameOf, toast, ask, english } = useAdmin()
   const [state, setState] = useState(first)
-  const [d, setD] = useState(first.draft)
+  // The first time, staff start from the text visitors already read on the English page.
+  const [start] = useState(() => (en && isBlankHome(first.draft) ? englishHome() : first.draft))
+  const [d, setD] = useState(start)
   const [open, setOpen] = useState<string>()
   const [preview, setPreview] = useState(false)
   const [busy, setBusy] = useState(false)
   const said = useRef<HTMLParagraphElement>(null)
   const mayEdit = can('home', 'edit')
   const dirty = JSON.stringify(d) !== JSON.stringify(state.draft)
+  const never = en && isBlankHome(state.live)
+  useEffect(() => {
+    unsaved.current = dirty && d !== start
+  }, [dirty, d, start, unsaved])
   const hero = (x: Partial<HomeConfig['hero']>) => setD({ ...d, hero: { ...d.hero, ...x } })
   const section = (id: string, x: Partial<HomeSection>) => setD({ ...d, sections: d.sections.map((s) => (s.id === id ? { ...s, ...x } : s)) })
   const reorder = (i: number, to: number) => {
@@ -183,7 +221,7 @@ function Manager({ first, titles, reload }: { first: HomeState; titles: Map<stri
   }
   const save = async () => {
     if (!dirty) return state
-    const out = await api.home.save(d, state.version)
+    const out = await api.home.save(lang, d, state.version)
     setState(out)
     return out
   }
@@ -201,21 +239,25 @@ function Manager({ first, titles, reload }: { first: HomeState; titles: Map<stri
   }
   const publish = () =>
     guard(async () => {
-      if (!(await ask({ title: 'نشر الصفحة الرئيسية؟', body: 'سيرى الزوار هذا الترتيب والنصوص فورًا.', confirm: 'انشر' }))) return
+      if (!(await ask({ title: en ? 'نشر الصفحة الإنجليزية؟' : 'نشر الصفحة الرئيسية؟', body: 'سيرى الزوار هذا الترتيب والنصوص فورًا.', confirm: 'انشر' }))) return
       const s = await save()
-      setState(await api.home.publish(s.version))
-      toast('نُشرت الصفحة الرئيسية')
+      setState(await api.home.publish(lang, s.version))
+      toast(en ? 'نُشرت الصفحة الإنجليزية' : 'نُشرت الصفحة الرئيسية')
+      if (!en && english && (await ask({ title: 'حدّث الإنجليزية أيضًا', body: 'ما غيّرته هنا لا ينتقل إلى الصفحة الإنجليزية وحده. اكتب مقابله وانشره.', confirm: 'افتح الإنجليزية' }))) {
+        unsaved.current = false
+        toEnglish()
+      }
     })
   const discard = () =>
     guard(async () => {
       if (!(await ask({ title: 'التراجع عن كل التعديلات؟', body: 'ستعود المسودة إلى ما يراه الزوار الآن.', confirm: 'تراجع', danger: true }))) return
-      await api.home.discard(state.version)
+      await api.home.discard(lang, state.version)
       reload()
     })
 
   return (
     <>
-      <Head title="الصفحة الرئيسية" lead={dirty ? 'لديك تعديلات لم تُحفظ.' : state.dirty ? `مسودة لم تُنشر، عدّلها ${nameOf(state.updatedBy)} ${fmtAgo(state.updatedAt)}.` : 'المسودة مطابقة لما يراه الزوار.'}>
+      <Head title="الصفحة الرئيسية" lead={never && d === start ? 'هذه نصوص الصفحة الإنجليزية الحالية. عدّلها ثم انشرها لتصبح إدارتها من هنا.' : dirty ? 'لديك تعديلات لم تُحفظ.' : state.dirty ? `مسودة لم تُنشر، عدّلها ${nameOf(state.updatedBy)} ${fmtAgo(state.updatedAt)}.` : 'المسودة مطابقة لما يراه الزوار.'}>
         <Btn
           icon={Eye}
           onClick={() =>
@@ -232,7 +274,7 @@ function Manager({ first, titles, reload }: { first: HomeState; titles: Map<stri
             احفظ المسودة
           </Btn>
         ) : null}
-        {mayEdit && (state.dirty || dirty) ? (
+        {mayEdit && !never && (state.dirty || dirty) ? (
           <Btn tone="quiet" onClick={discard}>
             تراجع
           </Btn>
@@ -244,7 +286,8 @@ function Manager({ first, titles, reload }: { first: HomeState; titles: Map<stri
         ) : null}
       </Head>
       <p className="sr-only" role="status" ref={said} />
-      <fieldset disabled={!mayEdit} className="a-plain">
+      {tabs}
+      <fieldset disabled={!mayEdit} className={`a-plain${en ? ' is-en' : ''}`}>
         <Panel title="واجهة الصفحة">
           <div className="a-grid is-3">
             <TextField label="بداية العنوان" value={d.hero.titleBefore} onChange={(titleBefore) => hero({ titleBefore })} />
@@ -258,7 +301,7 @@ function Manager({ first, titles, reload }: { first: HomeState; titles: Map<stri
             <TextField label="نص الرابط الثاني" value={d.hero.secondaryLabel} onChange={(secondaryLabel) => hero({ secondaryLabel })} />
             <TextField label="رابطه" dir="ltr" value={d.hero.secondaryHref} onChange={(secondaryHref) => hero({ secondaryHref })} error={safeHref(d.hero.secondaryHref) ? undefined : 'يبدأ الرابط بـ https أو / أو #.'} />
           </div>
-          <TextField label="مواقع العمل، تفصل بينها فاصلة" value={d.hero.places.join('، ')} onChange={(v) => hero({ places: v.split(/[،,]\s*/) })} onBlur={() => hero({ places: d.hero.places.map((x) => x.trim()).filter(Boolean) })} />
+          <TextField label="مواقع العمل، تفصل بينها فاصلة" value={d.hero.places.join(en ? ', ' : '، ')} onChange={(v) => hero({ places: v.split(/[،,]\s*/) })} onBlur={() => hero({ places: d.hero.places.map((x) => x.trim()).filter(Boolean) })} />
           <div className="a-grid is-3">
             <MediaField label="الصورة الطولية" value={d.hero.workerId} onChange={(workerId) => hero({ workerId })} />
             <MediaField label="الصورة المربعة" value={d.hero.waterId} onChange={(waterId) => hero({ waterId })} />
@@ -301,7 +344,7 @@ function Manager({ first, titles, reload }: { first: HomeState; titles: Map<stri
                         <AreaField label="نص تمهيدي" rows={2} value={s.intro} onChange={(intro) => section(s.id, { intro })} />
                       </>
                     )}
-                    {s.id === 'projects' || s.id === 'news' ? <Source s={s} titles={titles} disabled={!mayEdit} set={(x) => section(s.id, x)} /> : null}
+                    {s.id === 'projects' || s.id === 'news' ? <Source s={s} lang={lang} titles={titles} disabled={!mayEdit} set={(x) => section(s.id, x)} /> : null}
                     {s.id === 'gallery' ? (
                       <GalleryField
                         label="الصور"
@@ -318,7 +361,7 @@ function Manager({ first, titles, reload }: { first: HomeState; titles: Map<stri
           })}
         </ol>
       </fieldset>
-      {preview ? <Preview src="/pages/#/home-preview" onClose={() => setPreview(false)} /> : null}
+      {preview ? <Preview src={`/pages/#${en ? '/en' : ''}/home-preview`} onClose={() => setPreview(false)} /> : null}
     </>
   )
 }

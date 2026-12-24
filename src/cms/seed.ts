@@ -3,6 +3,7 @@
  * Institution facts come only from src/content/ar.ts. People, messages and workflow states are samples and say so.
  */
 import ar from '../content/ar'
+import en from '../content/en'
 import { BLOCK_TYPES } from './labels'
 import { DEFAULT_ROLES } from './permissions'
 import type {
@@ -11,6 +12,7 @@ import type {
   BlockData,
   ContentItem,
   ContentType,
+  EnglishFields,
   Fields,
   HomeConfig,
   HomeEntry,
@@ -39,6 +41,9 @@ export interface DB {
   messages: Message[]
   home: { draft: HomeConfig; live: HomeConfig; updatedAt: string; updatedBy: string; version: number }
   menus: Menus
+  /** Added after the first demo release, so stored demo data may lack them. */
+  homeEn?: DB['home']
+  menusEn?: Menus
   settings: Settings
   redirects: Redirect[]
   activity: Activity[]
@@ -53,8 +58,27 @@ const id = (p: string) => `${p}-${++n}`
 const b = (data: BlockData): Block => ({ ...data, id: id('b') })
 const p = (html: string) => b({ type: 'paragraph', html })
 
+export const emptyEnglish = (type: ContentType): EnglishFields => ({
+  title: '',
+  subtitle: '',
+  summary: '',
+  seoTitle: '',
+  seoDescription: '',
+  author: '',
+  organization: en.brand.full,
+  blocks: [],
+  source: '',
+  kind: '',
+  objectives: '',
+  city: '',
+  place: '',
+  supervisor: type === 'projects' ? en.brand.full : '',
+  implementer: '',
+})
+
 export function emptyFields(type: ContentType): Fields {
   return {
+    en: emptyEnglish(type),
     title: '',
     subtitle: '',
     summary: '',
@@ -128,14 +152,14 @@ export function seed(): DB {
   ]
 
   const terms: Term[] = [
-    { id: 'cat-field', kind: 'category', name: 'أعمال ميدانية', scope: 'news' },
-    { id: 'cat-meet', kind: 'category', name: 'لقاءات وزيارات', scope: 'news' },
-    { id: 'cat-lab', kind: 'category', name: 'مختبر تحليل المياه', scope: '' },
-    { id: 'cat-ann', kind: 'category', name: 'إعلانات', scope: 'posts' },
-    { id: 'tag-return', kind: 'tag', name: 'عودة الحياة', scope: '' },
-    { id: 'tag-pumps', kind: 'tag', name: 'مضخات غاطسة', scope: '' },
-    { id: 'reg-west', kind: 'region', name: 'المنطقة الغربية', scope: '' },
-    { id: 'reg-mid', kind: 'region', name: 'المنطقة الوسطى', scope: '' },
+    { id: 'cat-field', kind: 'category', name: 'أعمال ميدانية', nameEn: 'Field work', scope: 'news' },
+    { id: 'cat-meet', kind: 'category', name: 'لقاءات وزيارات', nameEn: 'Meetings and visits', scope: 'news' },
+    { id: 'cat-lab', kind: 'category', name: 'مختبر تحليل المياه', nameEn: 'Water lab', scope: '' },
+    { id: 'cat-ann', kind: 'category', name: 'إعلانات', nameEn: 'Announcements', scope: 'posts' },
+    { id: 'tag-return', kind: 'tag', name: 'عودة الحياة', nameEn: 'Return of Life', scope: '' },
+    { id: 'tag-pumps', kind: 'tag', name: 'مضخات غاطسة', nameEn: 'Submersible pumps', scope: '' },
+    { id: 'reg-west', kind: 'region', name: 'المنطقة الغربية', nameEn: 'Western Region', scope: '' },
+    { id: 'reg-mid', kind: 'region', name: 'المنطقة الوسطى', nameEn: 'Central Region', scope: '' },
     { id: 'dep-tech', kind: 'department', name: 'الشؤون الفنية', scope: '' },
     { id: 'dep-admin', kind: 'department', name: 'الشؤون الإدارية والمالية', scope: '' },
     { id: 'dep-media', kind: 'department', name: 'الإعلام (افتراضي)', scope: '' },
@@ -215,7 +239,9 @@ export function seed(): DB {
     zawiya: { city: 'الزاوية', regionId: 'reg-west', status: 'ongoing' },
     batin: { city: 'باطن الجبل', status: 'completed' },
   }
+  const towns: Record<string, string> = { mardoom: 'Al-Mardoom', misrata: 'Misrata', zawiya: 'Zawiya', batin: 'Batin Al-Jabal' }
   for (const pr of ar.projects.items) {
+    const e = en.projects.items.find((x) => x.id === pr.id)!
     const base = emptyFields('projects').project!
     add(
       'projects',
@@ -226,6 +252,15 @@ export function seed(): DB {
       {
         title: pr.title,
         summary: pr.summary,
+        en: {
+          ...emptyEnglish('projects'),
+          title: e.title,
+          summary: e.summary,
+          kind: e.kind,
+          city: towns[pr.id],
+          place: e.place,
+          blocks: [p(e.summary), b({ type: 'button', label: e.sourceLabel, href: e.source })],
+        },
         coverId: covers[pr.id],
         tags: ['tag-return'],
         blocks: [
@@ -237,8 +272,8 @@ export function seed(): DB {
           ...base,
           kind: pr.kind,
           location: { name: pr.place, lat: null, lng: null },
-          sites: pr.sites?.map((s) => ({ name: s.name, code: s.code ?? '' })) ?? [],
-          updates: [{ id: id('u'), date: pr.date, text: pr.summary }],
+          sites: pr.sites?.map((s, i) => ({ name: s.name, nameEn: e.sites?.[i].name ?? '', code: s.code ?? '' })) ?? [],
+          updates: [{ id: id('u'), date: pr.date, text: pr.summary, textEn: e.summary }],
           ...facts[pr.id],
         },
       },
@@ -497,7 +532,7 @@ export function seed(): DB {
     messages,
     home: { draft: structuredClone(home), live: home, updatedAt: ago(100), updatedBy: 'siteadmin', version: 1 },
     menus,
-    settings,
+    settings: { ...settings, en: { siteName: '', siteDescription: '', address: '', hours: '', followNote: '', rights: '', seoTitle: '', seoDescription: '', maintenanceMessage: '' } },
     redirects: [],
     activity: [
       {

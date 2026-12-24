@@ -129,3 +129,17 @@ export const ACTION: Record<Action, string> = {
 }
 
 export const SCOPE: Record<Scope, string> = { own: 'ما يخصه', department: 'إدارته', all: 'الكل' }
+
+/** What English visitors read; the dashboard is Arabic only. */
+export const TYPE_EN: Record<ContentType, string> = { news: 'News', posts: 'Posts', projects: 'Projects', pages: 'Pages', documents: 'Decisions and documents' }
+export const PROJECT_STATUS_EN: Record<ProjectStatus, string> = { planned: 'Planned', ongoing: 'Under way', completed: 'Completed', stopped: 'Stopped' }
+export const DOC_KIND_EN: Record<DocumentKind, string> = {
+  decision: 'Decision',
+  circular: 'Circular',
+  law: 'Law or regulation',
+  tender: 'Tender',
+  report: 'Report',
+  form: 'Form',
+}
+export const MESSAGE_KIND_EN: Record<MessageKind, string> = { message: 'Question', complaint: 'Complaint', suggestion: 'Suggestion' }
+export const MESSAGE_STATUS_EN: Record<MessageStatus, string> = { new: 'New', open: 'In progress', answered: 'Answered', closed: 'Closed' }

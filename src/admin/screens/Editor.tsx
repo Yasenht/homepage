@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowRight, Eye, Lock, MoreHorizontal } from 'lucide-react'
 import { api } from '../../cms/api'
-import { fmtAgo, fmtDateTime, fmtNumber, slugify, uid } from '../../cms/format'
+import { missingEnglish, ROW_KEYS } from '../../cms/english'
+import { fmtAgo, fmtDateTime, fmtNumber, plural, slugify, uid } from '../../cms/format'
 import { go, toApiError, useQuery } from '../../cms/hooks'
 import type { ApiError } from '../../cms/http'
 import { BLOCK_TYPES, DOC_KIND, TYPE } from '../../cms/labels'
@@ -9,6 +10,7 @@ import type { ContentAction, ContentItem, ContentType, DocumentKind, Fields, Ver
 import { useAct } from '../actions'
 import { Assign } from '../Assign'
 import { BlockEditor } from '../BlockEditor'
+import { EnglishForm } from '../English'
 import { useAdmin } from '../ctx'
 import { Diff } from '../Diff'
 import { available, menuItems } from '../itemMenu'
@@ -17,7 +19,7 @@ import { Preview } from '../Preview'
 import { ProjectForm } from '../ProjectForm'
 import { AreaField, Btn, Dialog, Failed, LinkBtn, MoreMenu, Panel, SelectField, Skeleton, StatusBadge, Tabs, TextField, Toggle, WhenField } from '../ui'
 
-type Tab = 'body' | 'project' | 'seo' | 'history'
+type Tab = 'body' | 'project' | 'en' | 'seo' | 'history'
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error' | 'conflict'
 
 const SAID: Partial<Record<string, string>> = {
@@ -125,7 +127,7 @@ export function Editor({ type, id }: { type: ContentType; id: string }) {
 }
 
 function Form({ first, lockedBy: lock0, reload }: { first: ContentItem; lockedBy: string; reload: () => void }) {
-  const { can, nameOf, terms, termName, toast, ask, people } = useAdmin()
+  const { can, nameOf, terms, termName, toast, ask, people, english } = useAdmin()
   const act = useAct()
   const { type, id } = first
   const [item, setItem] = useState(first)
@@ -265,8 +267,10 @@ function Form({ first, lockedBy: lock0, reload }: { first: ContentItem; lockedBy
         if (e.code === 'status_conflict') void refresh()
         if (e.status === 422) {
           setErr(e)
+          const keys = Object.keys(e.fields)
           if (e.fields.slug) setTab('seo')
-          else if (Object.keys(e.fields).length) setTab('body')
+          else if (keys.some((k) => !k.startsWith('en.'))) setTab('body')
+          else if (keys.length) setTab(keys.every((k) => ROW_KEYS.includes(k)) ? 'project' : 'en')
           requestAnimationFrame(() => document.querySelector<HTMLElement>('main [aria-invalid="true"]')?.focus())
         }
       })
@@ -299,6 +303,10 @@ function Form({ first, lockedBy: lock0, reload }: { first: ContentItem; lockedBy
   }, [f.title])
 
   const e = err?.fields ?? {}
+  const missing = english ? missingEnglish(f) : {}
+  const left = Object.keys(missing).length
+  // Quiet until someone tries to send the item on; from then on each mark goes away as its text is written.
+  const errorsEn = Object.keys(e).some((k) => k.startsWith('en.')) ? missing : {}
   const a = available(item, can)
   const allowed = settings.data?.allowedBlocks[type] ?? BLOCK_TYPES
   const cats = terms.filter((t) => t.kind === 'category' && (!t.scope || t.scope === type))
@@ -311,9 +319,10 @@ function Form({ first, lockedBy: lock0, reload }: { first: ContentItem; lockedBy
     conflict: 'توقف الحفظ',
   }
   const main: ContentAction | undefined = a.publish ? 'publish' : a.submit ? 'submit' : undefined
-  const tabs: [Tab, string][] = [
+  const tabs: [Tab, string, number?][] = [
     ...(type === 'projects' ? ([['project', 'بيانات المشروع']] as [Tab, string][]) : []),
     ['body', 'المحتوى'],
+    ...(f.en && english ? ([['en', 'الإنجليزية', left]] as [Tab, string, number][]) : []),
     ['seo', 'الرابط والبحث'],
     ['history', 'السجل والنسخ'],
   ]
@@ -473,7 +482,13 @@ function Form({ first, lockedBy: lock0, reload }: { first: ContentItem; lockedBy
                   <TextField label="اسم المشروع" className="a-title" value={f.title} onChange={(v) => set('title', v)} error={e.title} />
                   <AreaField label="وصف مختصر" value={f.summary} onChange={(v) => set('summary', v)} error={e.summary} />
                 </Panel>
-                <ProjectForm p={f.project} set={(p) => set('project', p)} />
+                <ProjectForm p={f.project} set={(p) => set('project', p)} english={english && !!f.en} errors={errorsEn} />
+              </>
+            ) : null}
+            {tab === 'en' && f.en ? (
+              <>
+                {left && !readOnly ? <p className="a-soft a-en-left">{plural(left, 'بقي نص واحد دون ترجمة', 'بقي نصان دون ترجمة', 'نصوص دون ترجمة', 'نصًا دون ترجمة')}. يمكنك حفظ المسودة الآن، ويلزم إكمالها قبل الإرسال إلى المراجعة أو النشر.</p> : null}
+                <EnglishForm key={bodyKey} f={f} set={(v) => set('en', v)} allowed={allowed} disabled={readOnly} errors={errorsEn} />
               </>
             ) : null}
             {tab === 'seo' ? (
@@ -546,11 +561,16 @@ function Form({ first, lockedBy: lock0, reload }: { first: ContentItem; lockedBy
                   افتح النسخة المنشورة
                 </LinkBtn>
               ) : null}
+              {item.live?.en?.title.trim() ? (
+                <LinkBtn small href={`/pages/#/en/${type}/${encodeURIComponent(item.live.slug)}`} target="_blank" rel="noopener">
+                  افتح النسخة الإنجليزية
+                </LinkBtn>
+              ) : null}
             </Panel>
           </aside>
         </fieldset>
       )}
-      {preview ? <Preview src={`/pages/#/${type}/${id}?preview=1`} onClose={() => setPreview(false)} /> : null}
+      {preview ? <Preview src={`/pages/#${tab === 'en' && f.en?.title.trim() ? '/en' : ''}/${type}/${id}?preview=1`} onClose={() => setPreview(false)} /> : null}
       {assign ? <Assign item={item} onClose={() => setAssign(false)} onDone={adopt} /> : null}
     </div>
   )

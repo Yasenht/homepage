@@ -11,6 +11,8 @@ export interface AdminCtx {
   terms: Term[]
   termName: (id: string) => string
   refreshShared: () => void
+  /** The site has an English side and the server can store it, so every Arabic text needs its English. */
+  english: boolean
   toast: (text: string, tone?: 'ok' | 'bad') => void
   /** Resolves to false when cancelled, otherwise to the typed note (or true when none is asked for). */
   ask: (o: AskOptions) => Promise<string | boolean>

@@ -249,7 +249,7 @@ Content-Type: application/json
 
 ### الإنشاء والحفظ
 
-- عند الإنشاء ترسل الواجهة العنوان غالبًا. يكمل الخادم باقي الحقول بقيم فارغة، ويولّد `slug` من العنوان، ويضبط `ownerId` و`departmentId` من صاحب الجلسة.
+- عند الإنشاء ترسل الواجهة العنوان باللغتين غالبًا: `{ title, en: { title } }`. يكمل الخادم باقي الحقول بقيم فارغة، ويولّد `slug` من العنوان، ويضبط `ownerId` و`departmentId` من صاحب الجلسة.
 - `fields` في الحفظ كاملة وليست جزئية. تجاهل أي حقل آخر، ولا تقبل `status` أو `live` أو `ownerId` من العميل.
 - `version` رقم الإصدار الذي فتحه الموظف. إن لم يطابق المخزن فالرد 409 مع اسم من حفظ بعده. افحصه وارفعه في العملية نفسها.
 - الحفظ التلقائي (`autosave: true`) كل 1.5 ثانية من توقف الكتابة. لا ينشئ نسخة ولا سطرًا في سجل النشاط، ولا يتحقق من اكتمال الحقول. الحفظ اليدوي ينشئ الاثنين.
@@ -301,6 +301,7 @@ X-CSRF-Token: …
 | `coverId` | الأخبار |
 | `breakingUntil` | الخبر العاجل |
 | `fileId` | الوثائق |
+| النصوص الإنجليزية، وأخطاؤها على `en.*` | الكل ما دام `language` هو `ar-en`. انظر [النسخة الإنجليزية](#النسخة-الإنجليزية) |
 
 ### الجدولة
 
@@ -361,7 +362,29 @@ X-CSRF-Token: …
 | روابط الرأس والتذييل | `Menus` (`menus.edit`) | القوائم الحالية |
 | الهاتف والبريد والعنوان وفيسبوك والحقوق | `Settings` (`settings.edit`) | يختفي السطر |
 
-المحتوى الإنجليزي في `src/content/en.ts` لا يُدار من اللوحة في هذه المرحلة.
+### النسخة الإنجليزية
+
+تُخزّن الصفحة الرئيسية الإنجليزية وقوائمها منفصلة عن العربية، ولها مسارات خاصة بنفس الأجسام والردود والصلاحيات والقواعد:
+
+- `/admin/home/en` و`/admin/home/en/publish` و`/admin/home/en/discard` و`/admin/menus/en`.
+- `/public/home/en` يرد 404 حتى أول نشر، فيرى الزائر النص المكتوب في `src/content/en.ts`. و`/public/menus/en` يعيد قوائم فارغة حتى أول حفظ.
+- لا حاجة إلى بيانات أولية: ما دام لم يُحفظ شيء يعيد الخادم نصوصًا فارغة، وتبدأ اللوحة من النصوص المكتوبة.
+
+كل ما عدا ذلك يُكتب باللغتين في مكان واحد ويُنشر معًا:
+
+| ماذا | الإنجليزية | متى يُفحص |
+|---|---|---|
+| المحتوى بأنواعه الخمسة | `fields.en`، ومعه `titleEn` و`nameEn` و`textEn` و`captionEn` في صفوف المشروع | عند `submit` و`publish` و`schedule` |
+| التصنيفات والوسوم والمناطق | `Term.nameEn` | عند الحفظ |
+| الوسائط | `Media.altEn` و`Media.creditEn` | عند الحفظ |
+| نصوص الموقع | `Settings.en` | عند الحفظ، للمفاتيح المرسلة فقط |
+
+- ما دام `settings.language` هو `ar-en` يلزم لكل نص عربي مملوء مقابله الإنجليزي. النص العربي الملصوق في حقل إنجليزي (فيه حروف عربية وليس فيه حرف لاتيني) يُعد ناقصًا. ومع `ar` لا يلزم شيء.
+- `en.title` و`en.summary` مطلوبان دائمًا. و`en.blocks` مطلوب إذا كان في `blocks` غير معارض الصور. و`en.author` و`en.organization` و`en.seoTitle` و`en.seoDescription` اختيارية. ولا تحتاج الإدارات إلى اسم إنجليزي.
+- الأخطاء باسم الحقل: `en.title` و`en.blocks` و`en.place` (مقابل `location.name`) و`en.stages` و`nameEn` و`altEn` و`en.address`.
+- أعد المفاتيح الإنجليزية دائمًا، وفارغة للبيانات القديمة. وإذا وصل حفظ دون `en` فأبقِ المخزّن. عند الإنشاء وفي `PATCH /admin/settings` قد تصل `en` جزئية فتُدمج.
+- تتبع `en.blocks` قواعد `blocks` نفسها، ومنها استخدام الوسائط.
+- ما نُشر أو جُدول من قبل لا يتأثر حتى نشره التالي.
 
 ## 8. الوسائط
 
@@ -380,7 +403,7 @@ X-CSRF-Token: …
 | `document` | PDF, DOCX, XLSX | 25 ميجابايت |
 
 - تحقق من نوع الملف من محتواه لا من اسمه أو `Content-Type`، وخزّنه باسم مولّد. لا تقبل SVG أو HTML.
-- `PATCH` يقبل `name, alt, credit, folder, focal` فقط.
+- `PATCH` يقبل `name, alt, altEn, credit, creditEn, folder, focal` فقط.
 - احذف بيانات EXIF، خصوصًا الموقع، وأنشئ مصغرات WebP. `focal` نسبة مئوية لمركز القص، والأصل لا يتغير.
 - `url` رابط جاهز للعرض. ملف لا يستخدمه محتوى منشور لا يكون رابطه قابلًا للتخمين.
 - الحذف يرد 409 إذا كان الملف في `live` لأي محتوى أو في الصفحة الرئيسية المنشورة أو شعار الموقع. في غير ذلك تعرض الواجهة `usage` وتطلب التأكيد.
@@ -459,20 +482,22 @@ X-CSRF-Token: …
 |---|---|
 | `GET /public/home` | `HomeConfig` المنشورة |
 | `GET /public/menus` | `Menus` |
+| `GET /public/home/en` و`GET /public/menus/en` | مثلهما للصفحة الإنجليزية، والرئيسية 404 حتى تُنشر |
 | `GET /public/settings` | `PublicSettings` |
 | `GET /public/taxonomies` | `Term[]` |
 | `GET /public/media?ids=a,b` | `Media[]` |
 | `GET /public/content/:type` | `Page<PublicItem>` |
 | `GET /public/content/:type/:slug` | `PublicItem` أو 404. يقبل `slug` سابقًا ويعيد العنصر برابطه الحالي |
 | `GET /public/redirects?from=/old-path` | `{ to, permanent }` أو 404. يُستدعى فقط قبل شاشة «غير موجودة»، و`from` ما بعد `/pages/#` |
-| `GET /public/search?search=` | `Page<PublicItem>`، حتى 50 نتيجة |
+| `GET /public/search?search=&lang=` | `Page<PublicItem>`، حتى 50 نتيجة |
 | `POST /public/messages` | `{ ref }` |
 | `POST /public/messages/track` | `{ ref, status, createdAt, subject, replies: [{ at, text }] }` |
 
-فلاتر قائمة المحتوى: `search, categoryId, regionId, projectStatus, kind, from, to, ids, breaking, onHome, exclude, offset, limit`.
+فلاتر قائمة المحتوى: `search, categoryId, regionId, projectStatus, kind, from, to, ids, breaking, onHome, exclude, lang, offset, limit`.
 
 - الترتيب: المثبت أولًا، ثم الأحدث نشرًا. مع `ids` يكون الترتيب كما في الطلب.
 - `breaking=true` يعيد العاجل الذي لم يحن `breakingUntil` له. `onHome=true` يستبعد ما أوقف المحرر ظهوره في الرئيسية.
+- `lang=en`، هنا وفي `/public/search`، يعيد ما له عنوان إنجليزي فقط، ويبحث `search` عندها في النصوص الإنجليزية.
 - ما تجاوز `expiresAt` يختفي من القوائم والبحث والرابط المباشر (404).
 - `project.cost` يساوي `null` ما لم يكن `costPublic` صحيحًا، حتى في الرد الخام.
 - `noindex` يخفي العنصر من بحث الموقع ومن محركات البحث معًا. يبقى في القوائم ولمن لديه رابطه.
@@ -485,7 +510,7 @@ X-CSRF-Token: …
 بمعامل `preview=true`، وتتطلب جلسة وصلاحية `view` على السجل، وتعيد 401 أو 403 دونها:
 
 - `GET /public/content/:type/:id?preview=true`، ومكان `slug` هنا **معرّف العنصر**، والرد من `fields`.
-- `GET /public/home?preview=true` يعيد المسودة.
+- `GET /public/home?preview=true` يعيد المسودة، و`GET /public/home/en?preview=true` يعيد مسودة الإنجليزية.
 
 رد المعاينة بترويسة `Cache-Control: no-store`.
 
@@ -558,6 +583,7 @@ POST /public/messages
 - [ ] مستخدم يملك `users.edit` لا يستطيع منح صلاحية لا يملكها.
 - [ ] إيقاف حساب ينهي جلساته فورًا.
 - [ ] كلمة المرور المؤقتة وحدها لا تفتح جلسة، وتتوقف بعد اختيار كلمة جديدة.
+- [ ] ما دام `language` هو `ar-en` يُحفظ العنصر الناقص إنجليزيًا كمسودة، ويرد نشره 422 على `en.*`.
 - [ ] تشغيل الواجهة بـ`VITE_API_URL` وإتمام دورة: مسودة، مراجعة، إعادة، اعتماد، نشر.
 
 ## ملحق أ: الصلاحيات الافتراضية
@@ -619,6 +645,9 @@ POST /public/messages
 ```ts
 export type ContentType = 'news' | 'posts' | 'pages' | 'projects' | 'documents'
 
+/** Languages of the public site. */
+export type Lang = 'ar' | 'en'
+
 export type Status =
   | 'draft'
   | 'in_review'
@@ -656,6 +685,7 @@ export type ProjectStatus = 'planned' | 'ongoing' | 'completed' | 'stopped'
 export interface Stage {
   id: string
   title: string
+  titleEn?: string
   date: string
   done: boolean
 }
@@ -674,9 +704,9 @@ export interface ProjectFields {
   status: ProjectStatus
   progress: number | null
   stages: Stage[]
-  sites: { name: string; code: string }[]
-  updates: { id: string; date: string; text: string }[]
-  beforeAfter: { id: string; beforeId: string; afterId: string; caption: string }[]
+  sites: { name: string; nameEn?: string; code: string }[]
+  updates: { id: string; date: string; text: string; textEn?: string }[]
+  beforeAfter: { id: string; beforeId: string; afterId: string; caption: string; captionEn?: string }[]
   reportIds: string[]
   cost: number | null
   costPublic: boolean
@@ -700,6 +730,31 @@ export interface NewsFields {
   onHome: boolean
 }
 
+/**
+ * English copy of an item. Every Arabic text needs its English before the item goes to review or online;
+ * `seoTitle`, `seoDescription`, `author` and `organization` are optional. Unused texts stay empty.
+ */
+export interface EnglishFields {
+  title: string
+  subtitle: string
+  summary: string
+  seoTitle: string
+  seoDescription: string
+  author: string
+  organization: string
+  blocks: Block[]
+  /** News only. */
+  source: string
+  /** Projects only, from here on. */
+  kind: string
+  objectives: string
+  city: string
+  /** English of `project.location.name`. */
+  place: string
+  supervisor: string
+  implementer: string
+}
+
 /** Everything an editor can change, and everything a version stores. */
 export interface Fields {
   title: string
@@ -719,6 +774,8 @@ export interface Fields {
   news?: NewsFields
   project?: ProjectFields
   document?: DocumentFields
+  /** Missing while the server does not know it yet. */
+  en?: EnglishFields
 }
 
 export interface ReviewNote {
@@ -797,7 +854,9 @@ export interface Media {
   name: string
   url: string
   alt: string
+  altEn?: string
   credit: string
+  creditEn?: string
   folder: string
   size: number
   width: number
@@ -875,6 +934,8 @@ export interface Term {
   id: string
   kind: TermKind
   name: string
+  /** Departments are not shown to visitors and may leave it empty. */
+  nameEn?: string
   /** Content type a category belongs to; empty means all. */
   scope: ContentType | ''
 }
@@ -967,6 +1028,19 @@ export interface Menus {
   footer: MenuLink[]
 }
 
+/** Settings that hold sentences or names, and so exist in both languages. */
+export interface SettingsText {
+  siteName: string
+  siteDescription: string
+  address: string
+  hours: string
+  followNote: string
+  rights: string
+  seoTitle: string
+  seoDescription: string
+  maintenanceMessage: string
+}
+
 export interface Settings {
   siteName: string
   siteDescription: string
@@ -997,6 +1071,8 @@ export interface Settings {
   requireTwoFactor: boolean
   separateApprover: boolean
   allowedBlocks: Record<ContentType, BlockType[]>
+  /** Missing while the server does not know it yet. */
+  en?: SettingsText
 }
 
 /** What visitors may read; the rest of Settings stays inside the dashboard. */

@@ -82,6 +82,7 @@ export function Thumb({ m }: { m?: Media }) {
 }
 
 export function MediaGrid({ items, selected, onPick, multi }: { items: Media[]; selected: string[]; onPick: (m: Media) => void; multi?: boolean }) {
+  const { english } = useAdmin()
   return (
     <ul className="a-media">
       {items.map((m) => (
@@ -89,7 +90,7 @@ export function MediaGrid({ items, selected, onPick, multi }: { items: Media[]; 
           <button type="button" aria-pressed={multi ? selected.includes(m.id) : undefined} className={selected.includes(m.id) ? 'is-on' : ''} onClick={() => onPick(m)}>
             <Thumb m={m} />
             <span>{m.alt || m.name}</span>
-            {m.kind === 'image' && !m.alt ? <small>بلا نص بديل</small> : null}
+            {m.kind === 'image' && !m.alt ? <small>بلا نص بديل</small> : english && m.kind === 'image' && !m.altEn ? <small>بلا نص بديل إنجليزي</small> : null}
           </button>
         </li>
       ))}

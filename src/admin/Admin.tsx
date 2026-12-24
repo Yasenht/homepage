@@ -140,8 +140,8 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
   const [toasts, setToasts] = useState<{ id: number; text: string; tone: 'ok' | 'bad' }[]>([])
   const [asking, setAsking] = useState<{ o: AskOptions; done: (v: string | boolean) => void }>()
   const shared = useQuery(async () => {
-    const [people, terms] = await Promise.all([api.users.names(), api.terms.list()])
-    return { people, terms }
+    const [people, terms, settings] = await Promise.all([api.users.names(), api.terms.list(), api.settings.get()])
+    return { people, terms, english: !!settings.en && settings.language === 'ar-en' }
   }, 'shared')
   const badges = useQuery(api.dashboard, path)
   const main = useRef<HTMLElement>(null)
@@ -171,6 +171,7 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
   )
   const people = shared.data?.people
   const terms: Term[] | undefined = shared.data?.terms
+  const english = !!shared.data?.english
   const refreshShared = shared.reload
   const ctx = useMemo<AdminCtx>(
     () => ({
@@ -181,10 +182,11 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
       terms: terms ?? [],
       termName: (id) => terms?.find((t) => t.id === id)?.name ?? '',
       refreshShared,
+      english,
       toast,
       ask,
     }),
-    [session, people, terms, refreshShared, toast, ask],
+    [session, people, terms, english, refreshShared, toast, ask],
   )
 
   const reviewer = CONTENT_TYPES.some((t) => ctx.can(t, 'review'))

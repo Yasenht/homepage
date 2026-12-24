@@ -251,7 +251,7 @@ List filters:
 
 ### Creating and saving
 
-- On creation, the frontend usually sends only the title. The server fills the other fields with empty values, generates `slug` from the title, and sets `ownerId` and `departmentId` from the session.
+- On creation, the frontend usually sends only the title in both languages: `{ title, en: { title } }`. The server fills the other fields with empty values, generates `slug` from the title, and sets `ownerId` and `departmentId` from the session.
 - When saving, `fields` is complete, not partial. Ignore anything else in the body, and never accept `status`, `live` or `ownerId` from the client.
 - `version` is the version the user opened. If it does not match the stored one, return 409 with the name of the person who saved after it. Check and increment it in the same operation.
 - Autosave (`autosave: true`) runs 1.5 seconds after typing stops. It creates no version and no activity entry, and does not check required fields. A manual save creates both.
@@ -303,6 +303,7 @@ Fields required for `submit`, `publish` and `schedule` (but not for saving):
 | `coverId` | News |
 | `breakingUntil` | Breaking news |
 | `fileId` | Documents |
+| English texts, reported on `en.*` | All types while `language` is `ar-en`. See [The English side](#the-english-side) |
 
 ### Scheduling
 
@@ -363,7 +364,29 @@ The initial migration comes from `src/content/ar.ts`. Editing requires `home.edi
 | Header and footer links | `Menus` (`menus.edit`) | The current menus |
 | Phone, email, address, Facebook, copyright | `Settings` (`settings.edit`) | The line is hidden |
 
-The English content in `src/content/en.ts` is not managed from the dashboard at this stage.
+### The English side
+
+The English homepage and menus are stored separately from the Arabic ones and have addresses of their own, with the same bodies, responses, permissions and rules:
+
+- `/admin/home/en`, `/admin/home/en/publish`, `/admin/home/en/discard` and `/admin/menus/en`.
+- `/public/home/en` returns 404 until it is first published; visitors then see the built-in text of `src/content/en.ts`. `/public/menus/en` returns empty lists until first saved.
+- No seed is needed: while nothing is saved, the server returns empty texts and the dashboard starts from the built-in ones.
+
+Everything else is written in both languages in one place, and published together:
+
+| What | English | Checked |
+|---|---|---|
+| Content of all five types | `fields.en`, plus `titleEn`, `nameEn`, `textEn` and `captionEn` in project rows | At `submit`, `publish` and `schedule` |
+| Categories, tags, regions | `Term.nameEn` | On save |
+| Media | `Media.altEn`, `Media.creditEn` | On save |
+| Site texts | `Settings.en` | On save, only for the keys sent |
+
+- While `settings.language` is `ar-en`, every filled Arabic text needs its English. Arabic text pasted into an English field (Arabic letters and no Latin letter) counts as missing. With `ar`, nothing is required.
+- `en.title` and `en.summary` are always required. `en.blocks` is required when `blocks` has anything besides galleries. `en.author`, `en.organization`, `en.seoTitle` and `en.seoDescription` are optional. Departments need no English name.
+- Errors use the field's name: `en.title`, `en.blocks`, `en.place` (for `location.name`), `en.stages`, `nameEn`, `altEn`, `en.address`.
+- Always return the English keys, empty for older data. If a save arrives without `en`, keep the stored one. On creation and in `PATCH /admin/settings`, `en` may be partial and is merged.
+- `en.blocks` follow the same rules as `blocks`, including media usage.
+- Items already published or scheduled are not affected until they are next published.
 
 ## 8. Media
 
@@ -382,7 +405,7 @@ The English content in `src/content/en.ts` is not managed from the dashboard at 
 | `document` | PDF, DOCX, XLSX | 25 MB |
 
 - Detect the file type from its content, not its name or `Content-Type`, and store it under a generated name. Do not accept SVG or HTML.
-- `PATCH` accepts only `name, alt, credit, folder, focal`.
+- `PATCH` accepts only `name, alt, altEn, credit, creditEn, folder, focal`.
 - Remove EXIF data, especially location, and create WebP thumbnails. `focal` is the crop centre as percentages; the original file never changes.
 - `url` is ready to display. The URL of a file that no published content uses must not be guessable.
 - Deletion returns 409 if the file is used in the `live` copy of any content, in the published homepage, or as the site logo. Otherwise the frontend shows `usage` and asks for confirmation.
@@ -461,20 +484,22 @@ These need no session and read only from `live`.
 |---|---|
 | `GET /public/home` | The published `HomeConfig` |
 | `GET /public/menus` | `Menus` |
+| `GET /public/home/en`, `GET /public/menus/en` | The same for the English page; the homepage is 404 until published |
 | `GET /public/settings` | `PublicSettings` |
 | `GET /public/taxonomies` | `Term[]` |
 | `GET /public/media?ids=a,b` | `Media[]` |
 | `GET /public/content/:type` | `Page<PublicItem>` |
 | `GET /public/content/:type/:slug` | `PublicItem` or 404. Accepts a former `slug` and returns the item with its current one |
 | `GET /public/redirects?from=/old-path` | `{ to, permanent }` or 404. Called only before the "not found" screen. `from` is the part after `/pages/#` |
-| `GET /public/search?search=` | `Page<PublicItem>`, up to 50 results |
+| `GET /public/search?search=&lang=` | `Page<PublicItem>`, up to 50 results |
 | `POST /public/messages` | `{ ref }` |
 | `POST /public/messages/track` | `{ ref, status, createdAt, subject, replies: [{ at, text }] }` |
 
-Content list filters: `search, categoryId, regionId, projectStatus, kind, from, to, ids, breaking, onHome, exclude, offset, limit`.
+Content list filters: `search, categoryId, regionId, projectStatus, kind, from, to, ids, breaking, onHome, exclude, lang, offset, limit`.
 
 - Order: pinned items first, then the most recently published. With `ids`, keep the requested order.
 - `breaking=true` returns breaking news whose `breakingUntil` has not passed. `onHome=true` leaves out items an editor has removed from the homepage.
+- `lang=en`, here and in `/public/search`, returns only items with an English title, and `search` then matches the English texts.
 - Items past `expiresAt` disappear from lists, search and their direct link (404).
 - `project.cost` is `null` unless `costPublic` is true, including in the raw response.
 - `noindex` hides an item from both the site's own search and search engines. It stays in lists and opens from its link.
@@ -487,7 +512,7 @@ Content list filters: `search, categoryId, regionId, projectStatus, kind, from, 
 Previews use `preview=true` and require a session and `view` permission on the record. Without them, return 401 or 403:
 
 - `GET /public/content/:type/:id?preview=true`. Here the **item ID** takes the place of `slug`, and the response is built from `fields`.
-- `GET /public/home?preview=true` returns the draft.
+- `GET /public/home?preview=true` returns the draft, and `GET /public/home/en?preview=true` the English one.
 
 Send preview responses with `Cache-Control: no-store`.
 
@@ -560,6 +585,7 @@ These are suggestions from the frontend side. The decision belongs to the backen
 - [ ] A user with `users.edit` cannot grant a permission they do not hold.
 - [ ] Deactivating an account ends its sessions immediately.
 - [ ] A temporary password alone never starts a session, and stops working once a new one is chosen.
+- [ ] While `language` is `ar-en`, an item without its English texts saves as a draft and returns 422 on `en.*` when published.
 - [ ] The frontend, running with `VITE_API_URL`, completes a full cycle: draft, review, return, approve, publish.
 
 ## Appendix A: Default permissions
@@ -621,6 +647,9 @@ Copied from `src/cms/types.ts` in the frontend project. Any change must be made 
 ```ts
 export type ContentType = 'news' | 'posts' | 'pages' | 'projects' | 'documents'
 
+/** Languages of the public site. */
+export type Lang = 'ar' | 'en'
+
 export type Status =
   | 'draft'
   | 'in_review'
@@ -658,6 +687,7 @@ export type ProjectStatus = 'planned' | 'ongoing' | 'completed' | 'stopped'
 export interface Stage {
   id: string
   title: string
+  titleEn?: string
   date: string
   done: boolean
 }
@@ -676,9 +706,9 @@ export interface ProjectFields {
   status: ProjectStatus
   progress: number | null
   stages: Stage[]
-  sites: { name: string; code: string }[]
-  updates: { id: string; date: string; text: string }[]
-  beforeAfter: { id: string; beforeId: string; afterId: string; caption: string }[]
+  sites: { name: string; nameEn?: string; code: string }[]
+  updates: { id: string; date: string; text: string; textEn?: string }[]
+  beforeAfter: { id: string; beforeId: string; afterId: string; caption: string; captionEn?: string }[]
   reportIds: string[]
   cost: number | null
   costPublic: boolean
@@ -702,6 +732,31 @@ export interface NewsFields {
   onHome: boolean
 }
 
+/**
+ * English copy of an item. Every Arabic text needs its English before the item goes to review or online;
+ * `seoTitle`, `seoDescription`, `author` and `organization` are optional. Unused texts stay empty.
+ */
+export interface EnglishFields {
+  title: string
+  subtitle: string
+  summary: string
+  seoTitle: string
+  seoDescription: string
+  author: string
+  organization: string
+  blocks: Block[]
+  /** News only. */
+  source: string
+  /** Projects only, from here on. */
+  kind: string
+  objectives: string
+  city: string
+  /** English of `project.location.name`. */
+  place: string
+  supervisor: string
+  implementer: string
+}
+
 /** Everything an editor can change, and everything a version stores. */
 export interface Fields {
   title: string
@@ -721,6 +776,8 @@ export interface Fields {
   news?: NewsFields
   project?: ProjectFields
   document?: DocumentFields
+  /** Missing while the server does not know it yet. */
+  en?: EnglishFields
 }
 
 export interface ReviewNote {
@@ -799,7 +856,9 @@ export interface Media {
   name: string
   url: string
   alt: string
+  altEn?: string
   credit: string
+  creditEn?: string
   folder: string
   size: number
   width: number
@@ -877,6 +936,8 @@ export interface Term {
   id: string
   kind: TermKind
   name: string
+  /** Departments are not shown to visitors and may leave it empty. */
+  nameEn?: string
   /** Content type a category belongs to; empty means all. */
   scope: ContentType | ''
 }
@@ -969,6 +1030,19 @@ export interface Menus {
   footer: MenuLink[]
 }
 
+/** Settings that hold sentences or names, and so exist in both languages. */
+export interface SettingsText {
+  siteName: string
+  siteDescription: string
+  address: string
+  hours: string
+  followNote: string
+  rights: string
+  seoTitle: string
+  seoDescription: string
+  maintenanceMessage: string
+}
+
 export interface Settings {
   siteName: string
   siteDescription: string
@@ -999,6 +1073,8 @@ export interface Settings {
   requireTwoFactor: boolean
   separateApprover: boolean
   allowedBlocks: Record<ContentType, BlockType[]>
+  /** Missing while the server does not know it yet. */
+  en?: SettingsText
 }
 
 /** What visitors may read; the rest of Settings stays inside the dashboard. */

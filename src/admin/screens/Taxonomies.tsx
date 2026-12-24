@@ -1,18 +1,26 @@
 import { useState } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { api } from '../../cms/api'
+import { isEnglish } from '../../cms/english'
 import { setQuery, toApiError, useRoute } from '../../cms/hooks'
 import { CONTENT_TYPES, TERM_KIND, TYPE } from '../../cms/labels'
 import type { ContentType, Term, TermKind } from '../../cms/types'
 import { useAdmin } from '../ctx'
-import { Btn, Dialog, Empty, Head, IconBtn, Panel, SelectField, Tabs, TextField } from '../ui'
+import { Badge, Btn, Dialog, Empty, Head, IconBtn, Panel, SelectField, Tabs, TextField } from '../ui'
 
 function Edit({ t, onClose }: { t: Omit<Term, 'id'> & { id?: string }; onClose: () => void }) {
-  const { refreshShared, toast } = useAdmin()
+  const { refreshShared, toast, english } = useAdmin()
   const [v, setV] = useState(t)
   const [error, setError] = useState('')
+  const [errorEn, setErrorEn] = useState('')
   const [busy, setBusy] = useState(false)
+  // Departments never reach visitors.
+  const both = english && v.kind !== 'department'
   const save = async () => {
+    setError('')
+    const missing = both && !isEnglish(v.nameEn)
+    setErrorEn(missing ? 'اكتب الاسم بالإنجليزية.' : '')
+    if (missing && v.name.trim()) return
     setBusy(true)
     try {
       await api.terms.save(v)
@@ -21,7 +29,8 @@ function Edit({ t, onClose }: { t: Omit<Term, 'id'> & { id?: string }; onClose: 
       onClose()
     } catch (e) {
       const x = toApiError(e)
-      setError(x.fields.name ?? x.message)
+      setErrorEn(x.fields.nameEn ?? '')
+      setError(x.fields.name ?? (x.fields.nameEn ? '' : x.message))
       setBusy(false)
     }
   }
@@ -45,20 +54,22 @@ function Edit({ t, onClose }: { t: Omit<Term, 'id'> & { id?: string }; onClose: 
         }}
       >
         <TextField label="الاسم" autoFocus value={v.name} onChange={(name) => setV({ ...v, name })} error={error} />
+        {both ? <TextField label="الاسم بالإنجليزية" dir="ltr" lang="en" value={v.nameEn ?? ''} onChange={(nameEn) => setV({ ...v, nameEn })} error={errorEn} /> : null}
         {v.kind === 'category' ? (
           <SelectField label="يُستخدم مع" empty="كل أنواع المحتوى" value={v.scope} onChange={(s) => setV({ ...v, scope: s as ContentType | '' })} options={CONTENT_TYPES.map((c) => [c, TYPE[c].many])} />
         ) : null}
+        <button type="submit" hidden />
       </form>
     </Dialog>
   )
 }
 
 export function Taxonomies() {
-  const { terms, can, ask, toast, refreshShared } = useAdmin()
+  const { terms, can, ask, toast, refreshShared, english } = useAdmin()
   const kind = (useRoute().query.get('kind') || 'category') as TermKind
   const [edit, setEdit] = useState<Omit<Term, 'id'> & { id?: string }>()
   const list = terms.filter((t) => t.kind === kind)
-  const add = () => setEdit({ kind, name: '', scope: '' })
+  const add = () => setEdit({ kind, name: '', ...(english ? { nameEn: '' } : {}), scope: '' })
   const remove = async (t: Term) => {
     if (!(await ask({ title: `حذف «${t.name}»؟`, confirm: 'احذف', danger: true }))) return
     try {
@@ -91,6 +102,7 @@ export function Taxonomies() {
               <li key={t.id}>
                 <div>
                   <strong>{t.name}</strong>
+                  {english && t.kind !== 'department' ? t.nameEn ? <small lang="en"><bdi>{t.nameEn}</bdi></small> : <Badge tone="warn">بلا اسم إنجليزي</Badge> : null}
                   {t.kind === 'category' ? <small>{t.scope ? TYPE[t.scope].many : 'كل الأنواع'}</small> : null}
                 </div>
                 {can('taxonomies', 'edit') ? <IconBtn icon={Pencil} label={`تعديل ${t.name}`} onClick={() => setEdit(t)} /> : null}

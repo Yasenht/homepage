@@ -2117,3 +2117,25 @@ select {
     align-self: center;
   }
 }
+
+/* English text of the site inside the Arabic dashboard: labels stay right to left, what staff type does not. */
+.is-en :is(textarea, .a-rich-text, input:not([type='checkbox'], [type='radio'], [type='range'])) {
+  direction: ltr;
+  text-align: left;
+}
+.is-en {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+.is-en > * {
+  width: 100%;
+  margin-block: 0;
+}
+.is-en > .a-btn {
+  width: auto;
+}
+.a-en-left {
+  margin-block-end: 16px;
+}

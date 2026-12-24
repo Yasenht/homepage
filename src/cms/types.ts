@@ -2,6 +2,9 @@
 
 export type ContentType = 'news' | 'posts' | 'pages' | 'projects' | 'documents'
 
+/** Languages of the public site. */
+export type Lang = 'ar' | 'en'
+
 export type Status =
   | 'draft'
   | 'in_review'
@@ -39,6 +42,7 @@ export type ProjectStatus = 'planned' | 'ongoing' | 'completed' | 'stopped'
 export interface Stage {
   id: string
   title: string
+  titleEn?: string
   date: string
   done: boolean
 }
@@ -57,9 +61,9 @@ export interface ProjectFields {
   status: ProjectStatus
   progress: number | null
   stages: Stage[]
-  sites: { name: string; code: string }[]
-  updates: { id: string; date: string; text: string }[]
-  beforeAfter: { id: string; beforeId: string; afterId: string; caption: string }[]
+  sites: { name: string; nameEn?: string; code: string }[]
+  updates: { id: string; date: string; text: string; textEn?: string }[]
+  beforeAfter: { id: string; beforeId: string; afterId: string; caption: string; captionEn?: string }[]
   reportIds: string[]
   cost: number | null
   costPublic: boolean
@@ -83,6 +87,31 @@ export interface NewsFields {
   onHome: boolean
 }
 
+/**
+ * English copy of an item. Every Arabic text needs its English before the item goes to review or online;
+ * `seoTitle`, `seoDescription`, `author` and `organization` are optional. Unused texts stay empty.
+ */
+export interface EnglishFields {
+  title: string
+  subtitle: string
+  summary: string
+  seoTitle: string
+  seoDescription: string
+  author: string
+  organization: string
+  blocks: Block[]
+  /** News only. */
+  source: string
+  /** Projects only, from here on. */
+  kind: string
+  objectives: string
+  city: string
+  /** English of `project.location.name`. */
+  place: string
+  supervisor: string
+  implementer: string
+}
+
 /** Everything an editor can change, and everything a version stores. */
 export interface Fields {
   title: string
@@ -102,6 +131,8 @@ export interface Fields {
   news?: NewsFields
   project?: ProjectFields
   document?: DocumentFields
+  /** Missing while the server does not know it yet. */
+  en?: EnglishFields
 }
 
 export interface ReviewNote {
@@ -180,7 +211,9 @@ export interface Media {
   name: string
   url: string
   alt: string
+  altEn?: string
   credit: string
+  creditEn?: string
   folder: string
   size: number
   width: number
@@ -258,6 +291,8 @@ export interface Term {
   id: string
   kind: TermKind
   name: string
+  /** Departments are not shown to visitors and may leave it empty. */
+  nameEn?: string
   /** Content type a category belongs to; empty means all. */
   scope: ContentType | ''
 }
@@ -350,6 +385,19 @@ export interface Menus {
   footer: MenuLink[]
 }
 
+/** Settings that hold sentences or names, and so exist in both languages. */
+export interface SettingsText {
+  siteName: string
+  siteDescription: string
+  address: string
+  hours: string
+  followNote: string
+  rights: string
+  seoTitle: string
+  seoDescription: string
+  maintenanceMessage: string
+}
+
 export interface Settings {
   siteName: string
   siteDescription: string
@@ -380,6 +428,8 @@ export interface Settings {
   requireTwoFactor: boolean
   separateApprover: boolean
   allowedBlocks: Record<ContentType, BlockType[]>
+  /** Missing while the server does not know it yet. */
+  en?: SettingsText
 }
 
 /** What visitors may read; the rest of Settings stays inside the dashboard. */
