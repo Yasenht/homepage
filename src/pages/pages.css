@@ -178,6 +178,9 @@ select {
   background-position: left 12px center !important;
   padding-inline-end: 34px !important;
 }
+[dir='ltr'] select {
+  background-position: right 12px center !important;
+}
 
 /* News rows */
 .pg-news {
@@ -881,4 +884,12 @@ a.blk-file:hover {
 .pg-partners img {
   max-height: 72px;
   width: auto;
+}
+
+/* Two buttons under the latest news of the homepage */
+.pg-both {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block-start: 32px;
 }

@@ -3,7 +3,7 @@ import App from '../App'
 import type { Content } from '../content/types'
 import { loadHome, ManagedHome } from '../pages/HomePreview'
 import '../pages/pages.css'
-import { Closed, setDescription, setIcon, setRobots, siteContent, useSiteLoad } from './site'
+import { Closed, setDescription, setIcon, setRobots, siteContent, sitePages, useSiteLoad } from './site'
 import type { Lang } from './types'
 
 type Home = Awaited<ReturnType<typeof loadHome>>
@@ -54,5 +54,5 @@ export default function LiveHome({ t }: { t: Content }) {
   if (!ready) return null
   const content = site ? siteContent(site, t.locale) : t
   if (site?.maintenance) return <Closed t={content} site={site} />
-  return home ? <ManagedHome data={home} site={site} lang={t.locale} /> : <App t={content} />
+  return home ? <ManagedHome data={home} site={site} lang={t.locale} /> : <App t={arabic || site?.en ? { ...content, pages: sitePages([], false, t.locale) } : content} />
 }

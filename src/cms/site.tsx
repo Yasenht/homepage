@@ -6,8 +6,9 @@ import type { Content, NavItem } from '../content/types'
 import { api } from './api'
 import { safeHref, thumbnail } from './format'
 import { IS_DEMO } from './http'
+import { inLang, only } from './english'
 import { innerBase, useLang } from './lang'
-import type { Lang, MenuLink, PublicSettings } from './types'
+import type { Lang, MenuLink, PublicItem, PublicSettings } from './types'
 
 export interface SiteInfo extends PublicSettings {
   logo: string
@@ -95,6 +96,25 @@ export function siteHref(href: string, inner = false, lang: Lang = 'ar') {
 
 export const menuNav = (links: MenuLink[], inner = false, lang: Lang = 'ar'): NavItem[] =>
   links.filter((l) => l.visible).map((l) => ({ id: l.id, label: l.label, hint: l.hint, href: siteHref(l.href, inner, lang) }))
+
+const PAGES: [id: string, label: string, hint: string, labelEn: string, hintEn: string][] = [
+  ['news', 'الأخبار', 'من الميدان والمكاتب', 'News', 'From the field and offices'],
+  ['posts', 'المنشورات', 'إعلانات الإدارات والمكاتب', 'Posts', 'Announcements from departments'],
+  ['projects', 'المشاريع', 'حفر وصيانة في المدن', 'Projects', 'Drilling and repair across towns'],
+  ['documents', 'القرارات والوثائق', 'قرارات وعطاءات ونماذج', 'Decisions and documents', 'Decisions, tenders and forms'],
+  ['search', 'البحث', 'في كل المحتوى المنشور', 'Search', 'All published content'],
+  ['contact', 'تواصل معنا', 'رسالة أو شكوى ومتابعتها', 'Contact', 'Messages, complaints and follow-up'],
+]
+/** The inner pages every site has. */
+export const innerPages = (inner: boolean, lang: Lang): NavItem[] =>
+  PAGES.map(([id, label, hint, labelEn, hintEn]) => ({ id, label: lang === 'en' ? labelEn : label, hint: lang === 'en' ? hintEn : hint, href: siteHref(`#/${id}`, inner, lang) }))
+/** Pages staff wrote, such as the organisation chart. Publishing one is enough to make it reachable. */
+export const staffPages = async (lang: Lang) => inLang((await api.public.list('pages', { limit: 8, ...only(lang) })).results, lang)
+/** On the homepage the contact form needs a name of its own: "contact" there is the footer. */
+export const sitePages = (written: PublicItem[], inner: boolean, lang: Lang): NavItem[] => [
+  ...innerPages(inner, lang).map((p) => (p.id === 'contact' ? { ...p, label: lang === 'en' ? 'Messages and complaints' : 'الرسائل والشكاوى' } : p)),
+  ...written.map((x) => ({ id: x.id, label: x.fields.title, hint: '', href: siteHref(`#/pages/${encodeURIComponent(x.fields.slug)}`, inner, lang) })),
+]
 
 export const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, '')}`
 

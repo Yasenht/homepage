@@ -75,11 +75,12 @@ function usePinnedTrack(dir: 'rtl' | 'ltr') {
 }
 
 function ProjectCard({ p, t, index }: { p: Project; t: Content; index: number }) {
+  const away = p.source.startsWith('http')
   return (
     <li className="project-card">
       <article aria-labelledby={`project-${p.id}`}>
         <div className="project-top">
-          <span className="tag tag-dark">{p.kind}</span>
+          {p.kind ? <span className="tag tag-dark">{p.kind}</span> : null}
           <time dateTime={p.date}>{formatDate(p.date, t.locale)}</time>
           <span className="project-index" aria-hidden="true">
             {String(index + 1).padStart(2, '0')}
@@ -88,10 +89,12 @@ function ProjectCard({ p, t, index }: { p: Project; t: Content; index: number })
         <h3 id={`project-${p.id}`} className="project-title">
           {p.title}
         </h3>
-        <p className="project-place">
-          <MapPin size={16} strokeWidth={1.75} aria-hidden="true" />
-          {p.place}
-        </p>
+        {p.place ? (
+          <p className="project-place">
+            <MapPin size={16} strokeWidth={1.75} aria-hidden="true" />
+            {p.place}
+          </p>
+        ) : null}
         <p className="project-summary">{p.summary}</p>
 
         {p.photos ? (
@@ -122,9 +125,9 @@ function ProjectCard({ p, t, index }: { p: Project; t: Content; index: number })
           </div>
         ) : null}
 
-        <a className="project-link" href={p.source} target="_blank" rel="noopener noreferrer">
+        <a className="project-link" href={p.source} {...(away ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
           <span>{p.sourceLabel}</span>
-          <span className="sr-only"> ({t.ui.external})</span>
+          {away ? <span className="sr-only"> ({t.ui.external})</span> : null}
           <span className="icon-circle icon-circle-sm">
             <Arrow dir={t.dir} size={16} />
           </span>
@@ -164,6 +167,11 @@ export default function Projects({ t, n = 3 }: { t: Content; n?: number }) {
           </div>
         </div>
       </div>
+      {s.more ? (
+        <p className="shell projects-more">
+          <a href={s.more.href}>{s.more.label}</a>
+        </p>
+      ) : null}
     </section>
   )
 }

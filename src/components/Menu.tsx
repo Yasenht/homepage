@@ -1,8 +1,10 @@
 import { useEffect, useRef, type CSSProperties } from 'react'
 import type { Content } from '../content/types'
+import { otherPages, PAGES_TITLE } from '../lib/pages'
 
 export default function Menu({ t, open, onClose }: { t: Content; open: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
+  const pages = otherPages(t, t.nav)
 
   useEffect(() => {
     if (!open) return
@@ -55,6 +57,20 @@ export default function Menu({ t, open, onClose }: { t: Content; open: boolean; 
             ))}
           </ol>
         </nav>
+        {pages.length ? (
+          <nav className="menu-pages" aria-labelledby="menu-pages">
+            <h2 id="menu-pages">{PAGES_TITLE[t.locale]}</h2>
+            <ul>
+              {pages.map((p) => (
+                <li key={p.id}>
+                  <a href={p.href} onClick={onClose}>
+                    {p.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ) : null}
         <div className="menu-foot">
           {t.contact.email ? <a href={`mailto:${t.contact.email}`}>{t.contact.email}</a> : null}
           {t.contact.phone ? (

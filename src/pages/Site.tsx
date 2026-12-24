@@ -5,7 +5,7 @@ import Menu from '../components/Menu'
 import { api } from '../cms/api'
 import { useQuery, useRoute } from '../cms/hooks'
 import { LangCtx } from '../cms/lang'
-import { Closed, menuNav, setIcon, SiteCtx, siteContent, useSiteLoad } from '../cms/site'
+import { Closed, innerPages, menuNav, setIcon, SiteCtx, siteContent, sitePages, staffPages, useSiteLoad } from '../cms/site'
 import type { Lang } from '../cms/types'
 import Contact from './Contact'
 import HomePreview from './HomePreview'
@@ -13,25 +13,8 @@ import { DocumentsList, NewsList, ProjectsList, Search } from './Lists'
 import { ItemPage } from './Item'
 import { DemoNote, Loading, NotFound } from './shared'
 
-const nav = [
-  { id: 'home', label: 'الرئيسية', hint: 'مدخل الموقع', href: '/' },
-  { id: 'news', label: 'الأخبار', hint: 'من الميدان والمكاتب', href: '#/news' },
-  { id: 'posts', label: 'المنشورات', hint: 'إعلانات الإدارات والمكاتب', href: '#/posts' },
-  { id: 'projects', label: 'المشاريع', hint: 'حفر وصيانة في المدن', href: '#/projects' },
-  { id: 'documents', label: 'القرارات والوثائق', hint: 'قرارات وعطاءات ونماذج', href: '#/documents' },
-  { id: 'search', label: 'البحث', hint: 'في كل المحتوى المنشور', href: '#/search' },
-  { id: 'contact', label: 'تواصل معنا', hint: 'رسالة أو شكوى ومتابعتها', href: '#/contact' },
-]
-
-const navEn = [
-  { id: 'home', label: 'Home', hint: 'Start of the site', href: '/en/' },
-  { id: 'news', label: 'News', hint: 'From the field and offices', href: '#/en/news' },
-  { id: 'posts', label: 'Posts', hint: 'Announcements from departments', href: '#/en/posts' },
-  { id: 'projects', label: 'Projects', hint: 'Drilling and repair across towns', href: '#/en/projects' },
-  { id: 'documents', label: 'Decisions and documents', hint: 'Decisions, tenders and forms', href: '#/en/documents' },
-  { id: 'search', label: 'Search', hint: 'All published content', href: '#/en/search' },
-  { id: 'contact', label: 'Contact', hint: 'Messages, complaints and follow-up', href: '#/en/contact' },
-]
+const nav = [{ id: 'home', label: 'الرئيسية', hint: 'مدخل الموقع', href: '/' }, ...innerPages(true, 'ar')]
+const navEn = [{ id: 'home', label: 'Home', hint: 'Start of the site', href: '/en/' }, ...innerPages(true, 'en')]
 
 export default function Site() {
   const { parts: all, query, path } = useRoute()
@@ -59,6 +42,7 @@ export default function Site() {
   }, [lang, english])
   const site = useSiteLoad()
   const menus = useQuery(() => api.public.menus(lang), `menus/${lang}`)
+  const written = useQuery(() => staffPages(lang), `pages/${lang}`)
   useEffect(() => setIcon(site?.favicon ?? ''), [site])
   if (site === undefined)
     return (
@@ -85,15 +69,17 @@ export default function Site() {
   const here = `/${parts.map(encodeURIComponent).join('/')}`
   // Until the server knows English content, only the English homepage exists.
   const other = site?.en && base.ui.switchLangHref ? `#/en${here}` : base.ui.switchLangHref
+  const pages = sitePages(written.data ?? [], true, lang)
   const t = english
     ? {
         ...base,
         homeHref: '/en/',
         nav: navEn,
+        pages,
         footerNav: footer?.length ? menuNav(footer, true, lang) : undefined,
         ui: { ...base.ui, headerCta: 'Send a message', headerCtaHref: '#/en/contact', switchLangHref: `#${here}` },
       }
-    : { ...base, homeHref: '/', nav, footerNav: footer ? menuNav(footer, true) : undefined, ui: { ...base.ui, headerCta: 'أرسل رسالة', headerCtaHref: '#/contact', switchLangHref: other } }
+    : { ...base, homeHref: '/', nav, pages, footerNav: footer ? menuNav(footer, true) : undefined, ui: { ...base.ui, headerCta: 'أرسل رسالة', headerCtaHref: '#/contact', switchLangHref: other } }
   const key = `${section}/${slug}/${lang}`
 
   let page = <NotFound key={path} />

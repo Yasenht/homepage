@@ -52,6 +52,8 @@ export interface Content {
   nav: NavItem[]
   /** Links of the footer; without them it repeats `nav`. */
   footerNav?: NavItem[]
+  /** Inner pages, offered in the menu and the footer next to the links staff chose. */
+  pages?: NavItem[]
   ui: {
     menu: string
     close: string
@@ -103,6 +105,8 @@ export interface Content {
     titleAfter: string
     intro: string
     items: Project[]
+    /** Leads to the full list. */
+    more?: { label: string; href: string }
   }
   process: {
     label: string

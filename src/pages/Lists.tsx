@@ -8,7 +8,7 @@ import { inLang, mediaIn, only, termsIn } from '../cms/english'
 import { DOC_KIND, DOC_KIND_EN, PROJECT_STATUS, PROJECT_STATUS_EN, TYPE, TYPE_EN } from '../cms/labels'
 import { useBase, useLang, useSay } from '../cms/lang'
 import type { ContentType, DocumentKind, ProjectStatus, PublicItem } from '../cms/types'
-import { covers, Loading, More, Nothing, PageHead, Problem } from './shared'
+import { coverOf, covers, Loading, More, Nothing, PageHead, Problem } from './shared'
 
 const STEP = 9
 
@@ -84,7 +84,7 @@ export function NewsRow({ x, media, category, big }: { x: PublicItem; media: Med
   const say = useSay()
   return (
     <article className={`pg-news${big ? ' is-big' : ''}`}>
-      {x.fields.coverId ? <Picture media={media[x.fields.coverId]} className="pg-news-img" eager={big} size={big ? 1200 : 480} /> : null}
+      {media[coverOf(x)] ? <Picture media={media[coverOf(x)]} className="pg-news-img" eager={big} size={big ? 1200 : 480} /> : null}
       <div>
         <p className="pg-meta">
           {x.pinned ? <Pin size={14} aria-label={say('مثبّت', 'Pinned')} /> : null}

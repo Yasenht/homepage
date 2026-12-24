@@ -1,5 +1,6 @@
 import { ArrowUp, Mail, MapPin, Phone } from 'lucide-react'
 import type { Content } from '../content/types'
+import { otherPages, PAGES_TITLE } from '../lib/pages'
 import { Arrow } from './ui'
 
 const YEAR = new Date().getFullYear()
@@ -33,6 +34,8 @@ function Out({ href, label, note }: { href: string; label: string; note: string 
 
 export default function Footer({ t, inert }: { t: Content; inert?: boolean }) {
   const c = t.contact
+  const links = t.footerNav ?? t.nav.filter((n) => n.id !== 'contact')
+  const pages = otherPages(t, links)
   return (
     <footer id="contact" className="site-footer" aria-labelledby="contact-title" inert={inert}>
       <div className="shell">
@@ -44,7 +47,7 @@ export default function Footer({ t, inert }: { t: Content; inert?: boolean }) {
           </span>
         </a>
 
-        <div className="footer-grid">
+        <div className={`footer-grid${pages.length ? ' has-pages' : ''}`}>
           <div className="footer-primary">
             {c.email ? (
               <a className="footer-email" href={`mailto:${c.email}`} translate="no">
@@ -57,13 +60,26 @@ export default function Footer({ t, inert }: { t: Content; inert?: boolean }) {
           <nav className="footer-col" aria-labelledby="footer-page">
             <h2 id="footer-page">{c.pageCol}</h2>
             <ul>
-              {(t.footerNav ?? t.nav.filter((n) => n.id !== 'contact')).map((n) => (
+              {links.map((n) => (
                 <li key={n.id}>
                   <a href={n.href ?? `#${n.id}`}>{n.label}</a>
                 </li>
               ))}
             </ul>
           </nav>
+
+          {pages.length ? (
+            <nav className="footer-col" aria-labelledby="footer-pages">
+              <h2 id="footer-pages">{PAGES_TITLE[t.locale]}</h2>
+              <ul>
+                {pages.map((p) => (
+                  <li key={p.id}>
+                    <a href={p.href}>{p.label}</a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ) : null}
 
           <div className="footer-col">
             <h2>{c.contactCol}</h2>

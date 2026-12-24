@@ -82,6 +82,7 @@ function Source({ s, lang, set, titles, disabled }: { s: HomeSection; lang: Lang
         </label>
       </fieldset>
       {type === 'projects' && s.mode === 'auto' ? <p className="a-field-hint">إلى أن تنشر أول مشروع من اللوحة، تبقى المشاريع المكتوبة أصلًا في الصفحة. بعده تظهر مشاريع اللوحة وحدها.</p> : null}
+      {type === 'news' && s.mode === 'auto' ? <p className="a-field-hint">تظهر الأخبار والمنشورات معًا، والأحدث أولًا.</p> : null}
       {s.mode === 'auto' ? (
         <NumberField label="عدد العناصر" min={1} max={12} value={s.count} onChange={(v) => set({ count: Math.min(12, Math.max(1, v ?? 1)) })} />
       ) : (

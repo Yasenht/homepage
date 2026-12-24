@@ -8,7 +8,9 @@ import { useHead } from '../cms/site'
 import type { Media, PublicItem } from '../cms/types'
 
 export const toMap = (list: Media[]): MediaMap => Object.fromEntries(list.map((m) => [m.id, m]))
-export const covers = async (items: PublicItem[]) => toMap(await api.public.media([...new Set(items.map((x) => x.fields.coverId).filter(Boolean))]))
+/** Posts may have no cover; their first picture stands in for it. */
+export const coverOf = ({ fields }: PublicItem) => fields.coverId || fields.blocks.flatMap((b) => (b.type === 'image' ? [b.mediaId] : b.type === 'gallery' ? b.mediaIds : [])).find(Boolean) || ''
+export const covers = async (items: PublicItem[]) => toMap(await api.public.media([...new Set(items.map(coverOf).filter(Boolean))]))
 
 export function Loading() {
   const say = useSay()
