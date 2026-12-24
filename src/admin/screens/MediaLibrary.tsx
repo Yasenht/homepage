@@ -1,5 +1,6 @@
 import { useState, type MouseEvent } from 'react'
 import { api } from '../../cms/api'
+import { isEnglish } from '../../cms/english'
 import { fullSize } from '../../cms/Blocks'
 import { fmtDate, fmtNumber, fmtSize, thumbnail } from '../../cms/format'
 import { setQuery, toApiError, useQuery, useRoute } from '../../cms/hooks'
@@ -9,16 +10,21 @@ import { MediaGrid, UploadBtn, useUpload } from '../Media'
 import { AreaField, Badge, Btn, Dialog, Empty, Failed, FilterSelect, Head, Pager, SearchField, Skeleton, TextField } from '../ui'
 
 function Details({ m, folders, onClose, onDone }: { m: Media; folders: string[]; onClose: () => void; onDone: () => void }) {
-  const { can, ask, toast, nameOf } = useAdmin()
+  const { can, ask, toast, nameOf, english } = useAdmin()
   const [v, setV] = useState(m)
+  const [tried, setTried] = useState(false)
+  const noAlt = english && v.kind === 'image' && !!v.alt.trim() && !isEnglish(v.altEn)
+  const noCredit = english && !!v.credit.trim() && !isEnglish(v.creditEn)
   const [busy, setBusy] = useState(false)
   const usage = useQuery(() => api.media.usage(m.id), m.id)
   const mayEdit = can('media', 'edit')
   const live = usage.data?.some((u) => u.live)
   const save = async () => {
+    setTried(true)
+    if (noAlt || noCredit) return
     setBusy(true)
     try {
-      await api.media.update(m.id, { name: v.name, alt: v.alt, credit: v.credit, folder: v.folder.trim() || 'صور عامة', focal: v.focal })
+      await api.media.update(m.id, { name: v.name, alt: v.alt, credit: v.credit, ...(english ? { altEn: v.altEn ?? '', creditEn: v.creditEn ?? '' } : {}), folder: v.folder.trim() || 'صور عامة', focal: v.focal })
       toast('حُفظت بيانات الملف')
       onDone()
       onClose()
@@ -99,8 +105,12 @@ function Details({ m, folders, onClose, onDone }: { m: Media; folders: string[];
         </div>
         <fieldset disabled={!mayEdit} className="a-plain">
           {v.kind === 'image' ? <AreaField label="النص البديل" hint="صف ما يظهر في الصورة لمن لا يراها." value={v.alt} onChange={(alt) => setV({ ...v, alt })} /> : null}
+          {english && v.kind === 'image' ? (
+            <AreaField label="النص البديل بالإنجليزية" dir="ltr" lang="en" value={v.altEn ?? ''} onChange={(altEn) => setV({ ...v, altEn })} error={tried && noAlt ? 'اكتب وصف الصورة بالإنجليزية.' : undefined} />
+          ) : null}
           <TextField label="اسم الملف" value={v.name} onChange={(name) => setV({ ...v, name })} />
           <TextField label="المصدر أو المصوّر" value={v.credit} onChange={(credit) => setV({ ...v, credit })} />
+          {english ? <TextField label="المصدر أو المصوّر بالإنجليزية" dir="ltr" lang="en" value={v.creditEn ?? ''} onChange={(creditEn) => setV({ ...v, creditEn })} error={tried && noCredit ? 'اكتب المصدر بالإنجليزية.' : undefined} /> : null}
           <TextField label="المجلد" list="folders" value={v.folder} onChange={(folder) => setV({ ...v, folder })} hint="اكتب اسمًا جديدًا لإنشاء مجلد." />
           <datalist id="folders">
             {folders.map((f) => (

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Download, MoreHorizontal, Pin, Plus, Star } from 'lucide-react'
 import { api } from '../../cms/api'
+import { isEnglish } from '../../cms/english'
 import { fmtAgo, fmtDate, fmtNumber } from '../../cms/format'
 import { go, setQuery, toApiError, useQuery, useRoute } from '../../cms/hooks'
 import { DOC_KIND, PROJECT_STATUS, STATUS, TYPE } from '../../cms/labels'
@@ -26,14 +27,20 @@ function csv(rows: string[][]) {
 }
 
 export function Create({ type, onClose }: { type: ContentType; onClose: () => void }) {
+  const { english } = useAdmin()
   const [title, setTitle] = useState('')
+  const [titleEn, setTitleEn] = useState('')
   const [error, setError] = useState('')
+  const [errorEn, setErrorEn] = useState('')
   const [busy, setBusy] = useState(false)
   const save = async () => {
-    if (!title.trim()) return setError('اكتب العنوان لتبدأ.')
+    const noEnglish = english && !isEnglish(titleEn)
+    setError(title.trim() ? '' : 'اكتب العنوان لتبدأ.')
+    setErrorEn(noEnglish ? 'اكتب العنوان بالإنجليزية.' : '')
+    if (!title.trim() || noEnglish) return
     setBusy(true)
     try {
-      const it = await api.content.create(type, { title: title.trim() })
+      const it = await api.content.create(type, { title: title.trim(), ...(english ? { en: { title: titleEn.trim() } } : {}) })
       go(`/${type}/${it.id}`)
     } catch (e) {
       const err = toApiError(e)
@@ -61,6 +68,8 @@ export function Create({ type, onClose }: { type: ContentType; onClose: () => vo
         }}
       >
         <TextField label="العنوان" autoFocus value={title} onChange={setTitle} error={error} hint="يمكنك تغييره لاحقًا." />
+        {english ? <TextField label="العنوان بالإنجليزية" dir="ltr" lang="en" value={titleEn} onChange={setTitleEn} error={errorEn} /> : null}
+        <button type="submit" hidden />
       </form>
     </Dialog>
   )

@@ -2,6 +2,7 @@ import { useState, type SyntheticEvent } from 'react'
 import { Download, ExternalLink, MapPin, Play } from 'lucide-react'
 import { Arrow } from '../components/ui'
 import { fmtSize, safeHref, thumbnail } from './format'
+import { useLang, useSay } from './lang'
 import { Rich } from './rich'
 import type { Block, Media, Place } from './types'
 
@@ -13,7 +14,8 @@ export const fullSize = (media: Media) => (e: SyntheticEvent<HTMLImageElement>) 
 }
 
 export function Picture({ media, className = '', eager, size = 480 }: { media?: Media; className?: string; eager?: boolean; size?: 480 | 1200 }) {
-  if (!media?.url) return <span className={`pic-missing ${className}`} role="img" aria-label="الصورة غير متاحة" />
+  const say = useSay()
+  if (!media?.url) return <span className={`pic-missing ${className}`} role="img" aria-label={say('الصورة غير متاحة', 'Image not available')} />
   return (
     <img
       className={className}
@@ -37,22 +39,23 @@ function videoEmbed(url: string) {
 
 function Video({ url, caption }: { url: string; caption: string }) {
   const [on, setOn] = useState(false)
+  const say = useSay()
   const href = safeHref(url)
   if (!href) return null
   const embed = videoEmbed(url)
   return (
     <figure className="blk-video">
       {embed && on ? (
-        <iframe src={`${embed}?autoplay=1`} title={caption || 'فيديو'} allow="autoplay; fullscreen" allowFullScreen />
+        <iframe src={`${embed}?autoplay=1`} title={caption || say('فيديو', 'Video')} allow="autoplay; fullscreen" allowFullScreen />
       ) : embed ? (
         <button type="button" onClick={() => setOn(true)}>
           <Play size={28} aria-hidden="true" />
-          <span>تشغيل الفيديو</span>
+          <span>{say('تشغيل الفيديو', 'Play video')}</span>
         </button>
       ) : (
         <a href={href} target="_blank" rel="noopener noreferrer">
           <Play size={28} aria-hidden="true" />
-          <span>شاهد الفيديو على موقعه</span>
+          <span>{say('شاهد الفيديو على موقعه', 'Watch the video on its website')}</span>
         </a>
       )}
       {caption ? <figcaption>{caption}</figcaption> : null}
@@ -64,6 +67,7 @@ function Video({ url, caption }: { url: string; caption: string }) {
 export function Places({ places }: { places: Place[] }) {
   const ready = places.filter((p) => p.lat !== null && p.lng !== null)
   const [shown, setShown] = useState(-1)
+  const say = useSay()
   if (!ready.length) return null
   const p = ready[shown]
   const d = 0.02
@@ -75,17 +79,17 @@ export function Places({ places }: { places: Place[] }) {
             <MapPin size={18} strokeWidth={1.75} aria-hidden="true" />
             <span>{x.name}</span>
             <button type="button" onClick={() => setShown(i === shown ? -1 : i)} aria-expanded={i === shown}>
-              {i === shown ? 'إخفاء الخريطة' : 'عرض الخريطة'}
+              {i === shown ? say('إخفاء الخريطة', 'Hide map') : say('عرض الخريطة', 'Show map')}
             </button>
             <a href={`https://www.openstreetmap.org/?mlat=${x.lat}&mlon=${x.lng}#map=15/${x.lat}/${x.lng}`} target="_blank" rel="noopener noreferrer">
-              فتح في نافذة جديدة
+              {say('فتح في نافذة جديدة', 'Open in a new window')}
             </a>
           </li>
         ))}
       </ul>
       {p ? (
         <iframe
-          title={`خريطة ${p.name}`}
+          title={say(`خريطة ${p.name}`, `Map of ${p.name}`)}
           loading="lazy"
           src={`https://www.openstreetmap.org/export/embed.html?bbox=${p.lng! - d},${p.lat! - d},${p.lng! + d},${p.lat! + d}&layer=mapnik&marker=${p.lat},${p.lng}`}
         />
@@ -95,23 +99,27 @@ export function Places({ places }: { places: Place[] }) {
 }
 
 export function FileLink({ media, label }: { media?: Media; label: string }) {
+  const lang = useLang()
+  const say = useSay()
   if (!media) return null
   const text = label || media.name
   return media.url ? (
     <a className="blk-file" href={media.url} download={media.name}>
       <Download size={18} strokeWidth={1.75} aria-hidden="true" />
       <span>{text}</span>
-      <small>{fmtSize(media.size)}</small>
+      <small>{fmtSize(media.size, lang)}</small>
     </a>
   ) : (
     <p className="blk-file">
       <span>{text}</span>
-      <small>الملف غير متاح للتنزيل الآن</small>
+      <small>{say('الملف غير متاح للتنزيل الآن', 'This file cannot be downloaded right now')}</small>
     </p>
   )
 }
 
 function One({ b, media }: { b: Block; media: MediaMap }) {
+  const lang = useLang()
+  const say = useSay()
   switch (b.type) {
     case 'paragraph':
       return (
@@ -142,7 +150,7 @@ function One({ b, media }: { b: Block; media: MediaMap }) {
       const [head, ...rest] = b.rows
       const body = b.header ? rest : b.rows
       return (
-        <div className="blk-table" tabIndex={0} role="region" aria-label="جدول">
+        <div className="blk-table" tabIndex={0} role="region" aria-label={say('جدول', 'Table')}>
           <table>
             {b.header && head ? (
               <thead>
@@ -198,8 +206,8 @@ function One({ b, media }: { b: Block; media: MediaMap }) {
       return (
         <a className="pill pill-solid" href={href} {...(out ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
           <span>{b.label}</span>
-          {out ? <span className="sr-only"> (يفتح في نافذة جديدة)</span> : null}
-          <span className="pill-icon">{out ? <ExternalLink size={16} strokeWidth={1.75} aria-hidden="true" /> : <Arrow dir="rtl" />}</span>
+          {out ? <span className="sr-only"> ({say('يفتح في نافذة جديدة', 'opens in a new tab')})</span> : null}
+          <span className="pill-icon">{out ? <ExternalLink size={16} strokeWidth={1.75} aria-hidden="true" /> : <Arrow dir={lang === 'en' ? 'ltr' : 'rtl'} />}</span>
         </a>
       )
     }

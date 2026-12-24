@@ -5,9 +5,11 @@ import type {
   ContentItem,
   ContentType,
   Dashboard,
+  EnglishFields,
   Fields,
   HomeConfig,
   HomeState,
+  Lang,
   Media,
   MediaUse,
   Menus,
@@ -22,6 +24,7 @@ import type {
   Role,
   Session,
   Settings,
+  SettingsText,
   Term,
   User,
   Version,
@@ -37,6 +40,9 @@ const post = <T>(path: string, body?: unknown) => call<T>('POST', path, body ?? 
 const put = <T>(path: string, body: unknown) => call<T>('PUT', path, body)
 const patch = <T>(path: string, body: unknown) => call<T>('PATCH', path, body)
 const del = <T>(path: string) => call<T>('DELETE', path)
+
+/** The English homepage and menus have addresses of their own, so a server without them answers 404 instead of the Arabic ones. */
+const of = (path: string, lang: Lang) => (lang === 'en' ? `${path}/en` : path)
 
 /** `firstLogin`: the password is a temporary one, so choosing a new one follows the code. */
 export type LoginResult = { twoFactor: true; challenge: string; firstLogin: boolean } | { twoFactor: false; session: Session }
@@ -65,7 +71,7 @@ export const api = {
     list: (type: ContentType, q: Query = {}) => get<Page<ContentItem>>(`/admin/content/${type}`, q),
     get: (type: ContentType, id: string) =>
       get<{ item: ContentItem; lockedBy: string }>(`/admin/content/${type}/${id}`),
-    create: (type: ContentType, fields: Partial<Fields>) => post<ContentItem>(`/admin/content/${type}`, { fields }),
+    create: (type: ContentType, fields: Partial<Omit<Fields, 'en'>> & { en?: Partial<EnglishFields> }) => post<ContentItem>(`/admin/content/${type}`, { fields }),
     save: (type: ContentType, id: string, fields: Fields, version: number, autosave: boolean) =>
       patch<ContentItem>(`/admin/content/${type}/${id}`, { fields, version, autosave }),
     act: (type: ContentType, id: string, action: ContentAction, payload: Record<string, unknown> = {}) =>
@@ -79,12 +85,15 @@ export const api = {
   reviews: () => get<Page<ContentItem>>('/admin/reviews'),
   calendar: (from: string, to: string) => get<ContentItem[]>('/admin/calendar', { from, to }),
   home: {
-    get: () => get<HomeState>('/admin/home'),
-    save: (draft: HomeConfig, version: number) => put<HomeState>('/admin/home', { draft, version }),
-    publish: (version: number) => post<HomeState>('/admin/home/publish', { version }),
-    discard: (version: number) => post<HomeState>('/admin/home/discard', { version }),
+    get: (lang: Lang) => get<HomeState>(of('/admin/home', lang)),
+    save: (lang: Lang, draft: HomeConfig, version: number) => put<HomeState>(of('/admin/home', lang), { draft, version }),
+    publish: (lang: Lang, version: number) => post<HomeState>(`${of('/admin/home', lang)}/publish`, { version }),
+    discard: (lang: Lang, version: number) => post<HomeState>(`${of('/admin/home', lang)}/discard`, { version }),
   },
-  menus: { get: () => get<Menus>('/admin/menus'), save: (m: Menus) => put<Menus>('/admin/menus', m) },
+  menus: {
+    get: (lang: Lang) => get<Menus>(of('/admin/menus', lang)),
+    save: (lang: Lang, m: Menus) => put<Menus>(of('/admin/menus', lang), m),
+  },
   media: {
     list: (q: Query = {}) => get<Page<Media>>('/admin/media', q),
     folders: () => get<string[]>('/admin/media/folders'),
@@ -132,14 +141,14 @@ export const api = {
   },
   settings: {
     get: () => get<Settings>('/admin/settings'),
-    save: (s: Partial<Settings>) => patch<Settings>('/admin/settings', s),
+    save: (s: Partial<Omit<Settings, 'en'>> & { en?: Partial<SettingsText> }) => patch<Settings>('/admin/settings', s),
     redirects: () => get<Redirect[]>('/admin/redirects'),
     addRedirect: (r: Omit<Redirect, 'id'>) => post<Redirect>('/admin/redirects', r),
     removeRedirect: (id: string) => del<null>(`/admin/redirects/${id}`),
   },
   public: {
-    home: (preview = false) => get<HomeConfig>('/public/home', { preview: preview || undefined }),
-    menus: () => get<Menus>('/public/menus'),
+    home: (preview = false, lang: Lang = 'ar') => get<HomeConfig>(of('/public/home', lang), { preview: preview || undefined }),
+    menus: (lang: Lang = 'ar') => get<Menus>(of('/public/menus', lang)),
     settings: () => get<PublicSettings>('/public/settings'),
     terms: () => get<Term[]>('/public/taxonomies'),
     media: (ids: string[]) => (ids.length ? get<Media[]>('/public/media', { ids: ids.join(',') }) : Promise.resolve([])),
@@ -148,7 +157,7 @@ export const api = {
       get<PublicItem>(`/public/content/${type}/${encodeURIComponent(slug)}`, { preview: preview || undefined }),
     /** Where an address that no longer exists leads; 404 when nowhere. */
     redirect: (from: string) => get<Pick<Redirect, 'to' | 'permanent'>>('/public/redirects', { from }),
-    search: (q: string) => get<Page<PublicItem>>('/public/search', { search: q }),
+    search: (q: string, lang: Lang = 'ar') => get<Page<PublicItem>>('/public/search', { search: q, lang: lang === 'en' ? lang : undefined }),
     send: (m: { kind: MessageKind; name: string; phone: string; email: string; city: string; subject: string; body: string }) =>
       post<{ ref: string }>('/public/messages', m),
     track: (ref: string, contact: string) =>

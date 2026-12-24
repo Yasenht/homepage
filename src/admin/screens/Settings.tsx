@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { api } from '../../cms/api'
+import { ENGLISH_SETTINGS, SETTINGS_TEXT } from '../../cms/english'
 import { setQuery, toApiError, useQuery, useRoute } from '../../cms/hooks'
 import type { ApiError } from '../../cms/http'
 import { IS_DEMO } from '../../cms/http'
 import { BLOCK, BLOCK_TYPES, CONTENT_TYPES, TYPE } from '../../cms/labels'
-import type { Settings } from '../../cms/types'
+import type { Settings, SettingsText } from '../../cms/types'
 import { useAdmin } from '../ctx'
 import { MediaField } from '../Media'
 import { AreaField, Badge, Btn, Empty, Failed, Head, IconBtn, NumberField, Panel, SelectField, Skeleton, Tabs, TextField, Toggle } from '../ui'
@@ -117,10 +118,11 @@ function Backups() {
 }
 
 export function SettingsScreen() {
-  const { can, toast } = useAdmin()
+  const { can, toast, refreshShared } = useAdmin()
   const tab = (useRoute().query.get('tab') || 'general') as Tab
   const { data, error, reload, setData } = useQuery(api.settings.get, 'settings')
   const [draft, setDraft] = useState<Partial<Settings>>({})
+  const [draftEn, setDraftEn] = useState<Partial<SettingsText>>({})
   const [bad, setBad] = useState<ApiError>()
   const [busy, setBusy] = useState(false)
   if (error) return <Failed error={error} retry={reload} />
@@ -128,13 +130,23 @@ export function SettingsScreen() {
   const s = { ...data, ...draft }
   const mayEdit = can('settings', 'edit')
   const set = (x: Partial<Settings>) => setDraft({ ...draft, ...x })
-  const dirty = Object.keys(draft).length > 0
+  const dirty = Object.keys(draft).length + Object.keys(draftEn).length > 0
+  const both = !!data.en && s.language === 'ar-en'
+  /** What the English page shows now: what staff wrote, or the text built into it. */
+  const enNow = (k: keyof SettingsText) => draftEn[k] ?? (data.en?.[k] || (s[k].trim() ? ENGLISH_SETTINGS[k] : ''))
+  const reset = () => {
+    setDraft({})
+    setDraftEn({})
+    setBad(undefined)
+  }
   const save = async () => {
     setBusy(true)
     try {
-      setData(await api.settings.save(draft))
-      setDraft({})
-      setBad(undefined)
+      // Changing the Arabic also confirms the English next to it.
+      const en = both ? Object.fromEntries(SETTINGS_TEXT.filter((k) => k in draft || k in draftEn).map((k) => [k, enNow(k)])) : {}
+      setData(await api.settings.save({ ...draft, ...(Object.keys(en).length ? { en } : {}) }))
+      reset()
+      refreshShared()
       toast('حُفظت الإعدادات')
     } catch (e) {
       const x = toApiError(e)
@@ -147,10 +159,15 @@ export function SettingsScreen() {
   const text = (k: 'siteName' | 'email' | 'phone' | 'address' | 'hours' | 'facebook' | 'youtube' | 'x' | 'rights' | 'seoTitle', label: string, more: { dir?: 'ltr'; hint?: string; type?: string } = {}) => (
     <TextField label={label} value={s[k]} onChange={(v) => set({ [k]: v })} error={bad?.fields[k]} {...more} />
   )
+  const english = (k: keyof SettingsText, label: string, area?: boolean) => {
+    if (!both) return null
+    const props = { label: `${label} بالإنجليزية`, dir: 'ltr', lang: 'en', value: enNow(k), onChange: (v: string) => setDraftEn({ ...draftEn, [k]: v }), error: bad?.fields[`en.${k}`] } as const
+    return area ? <AreaField rows={2} {...props} /> : <TextField {...props} />
+  }
   return (
     <>
       <Head title="الإعدادات">
-        {dirty ? <Btn onClick={() => setDraft({})}>تراجع</Btn> : null}
+        {dirty ? <Btn onClick={reset}>تراجع</Btn> : null}
         {mayEdit ? (
           <Btn tone="main" busy={busy} disabled={!dirty} onClick={save}>
             احفظ الإعدادات
@@ -163,7 +180,9 @@ export function SettingsScreen() {
         {tab === 'general' ? (
           <Panel>
             {text('siteName', 'اسم الموقع')}
+            {english('siteName', 'اسم الموقع')}
             <AreaField label="وصف الموقع" value={s.siteDescription} onChange={(siteDescription) => set({ siteDescription })} />
+            {english('siteDescription', 'وصف الموقع', true)}
             <div className="a-grid">
               <MediaField label="الشعار" hint="PNG بخلفية شفافة. يُستخدم الشعار الحالي إن تُرك فارغًا." value={s.logoId} onChange={(logoId) => set({ logoId })} />
               <MediaField label="أيقونة المتصفح" hint="مربعة، 64×64 على الأقل." value={s.faviconId} onChange={(faviconId) => set({ faviconId })} />
@@ -176,9 +195,10 @@ export function SettingsScreen() {
                 ['ar-en', 'العربية والإنجليزية'],
                 ['ar', 'العربية فقط'],
               ]}
-              hint="تُدار من اللوحة النسخة العربية. تبقى الصفحة الإنجليزية الحالية كما هي."
+              hint="مع اللغتين، يلزم لكل نص عربي نص إنجليزي قبل النشر."
             />
             {text('rights', 'نص الحقوق في التذييل')}
+            {english('rights', 'نص الحقوق')}
             <p className="a-soft">كل المواعيد بتوقيت طرابلس (Africa/Tripoli).</p>
           </Panel>
         ) : null}
@@ -189,7 +209,9 @@ export function SettingsScreen() {
                 {text('email', 'البريد الإلكتروني', { dir: 'ltr', type: 'email' })}
                 {text('phone', 'الهاتف', { dir: 'ltr', type: 'tel' })}
                 {text('address', 'العنوان')}
+                {english('address', 'العنوان')}
                 {text('hours', 'أوقات العمل', { hint: 'لا تظهر للزوار إن تُركت فارغة.' })}
+                {english('hours', 'أوقات العمل')}
                 <NumberField label="خط العرض للمقر" step="any" value={s.mapLat} onChange={(mapLat) => set({ mapLat })} />
                 <NumberField label="خط الطول للمقر" step="any" value={s.mapLng} onChange={(mapLng) => set({ mapLng })} />
               </div>
@@ -201,13 +223,16 @@ export function SettingsScreen() {
                 {text('x', 'إكس', { dir: 'ltr', type: 'url' })}
               </div>
               <AreaField label="نص المتابعة في التذييل" rows={2} value={s.followNote} onChange={(followNote) => set({ followNote })} />
+              {english('followNote', 'نص المتابعة', true)}
             </Panel>
           </>
         ) : null}
         {tab === 'seo' ? (
           <Panel>
             {text('seoTitle', 'العنوان الافتراضي')}
+            {english('seoTitle', 'العنوان الافتراضي')}
             <AreaField label="الوصف الافتراضي" value={s.seoDescription} onChange={(seoDescription) => set({ seoDescription })} />
+            {english('seoDescription', 'الوصف الافتراضي', true)}
             <Toggle label="السماح لمحركات البحث بفهرسة الموقع" checked={s.indexing} onChange={(indexing) => set({ indexing })} />
           </Panel>
         ) : null}
@@ -260,6 +285,7 @@ export function SettingsScreen() {
           <Panel title="وضع الصيانة">
             <Toggle label="إغلاق الموقع مؤقتًا أمام الزوار" hint="تبقى اللوحة متاحة للموظفين." checked={s.maintenance} onChange={(maintenance) => set({ maintenance })} />
             <AreaField label="الرسالة التي يراها الزائر" rows={2} value={s.maintenanceMessage} onChange={(maintenanceMessage) => set({ maintenanceMessage })} />
+            {english('maintenanceMessage', 'رسالة الصيانة', true)}
           </Panel>
         ) : null}
       </fieldset>

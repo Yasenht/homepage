@@ -84,6 +84,33 @@ function flat(f: Fields, term: (id: string) => string): [string, string][] {
       ['التحديثات', p.updates.map((u) => u.text).join('، ')],
       ['التكلفة', p.cost === null ? '' : `${p.cost} (${p.costPublic ? 'تظهر' : 'لا تظهر'} للزوار)`],
     )
+  const t = f.en
+  if (t) {
+    rows.push(
+      ['العنوان بالإنجليزية', t.title],
+      ['العنوان الفرعي بالإنجليزية', t.subtitle],
+      ['الملخص بالإنجليزية', t.summary],
+      ['الكاتب بالإنجليزية', t.author],
+      ['الجهة بالإنجليزية', t.organization],
+      ['عنوان محركات البحث بالإنجليزية', t.seoTitle],
+      ['وصف محركات البحث بالإنجليزية', t.seoDescription],
+      ['المصدر بالإنجليزية', t.source],
+      ['المحتوى الإنجليزي', t.blocks.map(blockText).join('\n')],
+    )
+    if (p)
+      rows.push(
+        ['نوع المشروع بالإنجليزية', t.kind],
+        ['الأهداف بالإنجليزية', t.objectives],
+        ['المدينة بالإنجليزية', t.city],
+        ['الموقع بالإنجليزية', t.place],
+        ['الجهة المشرفة بالإنجليزية', t.supervisor],
+        ['الجهة المنفذة بالإنجليزية', t.implementer],
+        ['المراحل بالإنجليزية', p.stages.map((s) => s.titleEn).filter(Boolean).join(', ')],
+        ['المواقع بالإنجليزية', p.sites.map((s) => s.nameEn).filter(Boolean).join(', ')],
+        ['التحديثات بالإنجليزية', p.updates.map((u) => u.textEn).filter(Boolean).join(', ')],
+        ['تعليقات المقارنة بالإنجليزية', p.beforeAfter.map((x) => x.captionEn).filter(Boolean).join(', ')],
+      )
+  }
   if (d) rows.push(['نوع الوثيقة', DOC_KIND[d.kind]], ['الرقم', d.number], ['تاريخ الإصدار', d.issuedAt], ['الملف', d.fileId])
   return rows.map(([k, v]) => [k, String(v ?? '')])
 }

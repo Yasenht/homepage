@@ -1,11 +1,13 @@
 /** What the dashboard settings change on the public site: names, icon, search tags, contact lines and the maintenance screen. */
 import { createContext, useContext, useEffect, useState } from 'react'
 import ar from '../content/ar'
+import en from '../content/en'
 import type { Content, NavItem } from '../content/types'
 import { api } from './api'
 import { safeHref, thumbnail } from './format'
 import { IS_DEMO } from './http'
-import type { MenuLink, PublicSettings } from './types'
+import { innerBase, useLang } from './lang'
+import type { Lang, MenuLink, PublicSettings } from './types'
 
 export interface SiteInfo extends PublicSettings {
   logo: string
@@ -71,44 +73,60 @@ export interface Head {
 /** Title, description and robots of the open page. Call it once per page, after its data is there. */
 export function useHead({ title, description, noindex = false }: Head) {
   const site = useSite()
+  const english = useLang() === 'en'
   useEffect(() => {
-    const name = site?.siteName || ar.brand.full
-    document.title = title ? `${title} | ${name}` : site?.seoTitle || name
-    setDescription(description || site?.seoDescription || site?.siteDescription || ar.hero.lead)
+    const s = english ? site?.en : site
+    const name = s?.siteName || (english ? en : ar).brand.full
+    document.title = title ? `${title} | ${name}` : s?.seoTitle || name
+    setDescription(description || s?.seoDescription || s?.siteDescription || (english ? en : ar).hero.lead)
     setRobots(IS_DEMO || noindex || site?.indexing === false)
-  }, [site, title, description, noindex])
+  }, [site, english, title, description, noindex])
 }
 
 /** Staff write one address for both places: `#about` is a section of the homepage, `#/news` an inner page. */
-export function siteHref(href: string, inner = false) {
+export function siteHref(href: string, inner = false, lang: Lang = 'ar') {
   const v = safeHref(href)
-  if (v.startsWith('#/')) return inner ? v : `/pages/${v}`
-  return inner && v.startsWith('#') ? `/${v}` : v
+  if (v.startsWith('#/')) {
+    const page = v.startsWith('#/en/') ? v : `${innerBase(lang)}${v.slice(1)}`
+    return inner ? page : `/pages/${page}`
+  }
+  return inner && v.startsWith('#') ? `${lang === 'en' ? '/en/' : '/'}${v}` : v
 }
 
-export const menuNav = (links: MenuLink[], inner = false): NavItem[] =>
-  links.filter((l) => l.visible).map((l) => ({ id: l.id, label: l.label, hint: l.hint, href: siteHref(l.href, inner) }))
+export const menuNav = (links: MenuLink[], inner = false, lang: Lang = 'ar'): NavItem[] =>
+  links.filter((l) => l.visible).map((l) => ({ id: l.id, label: l.label, hint: l.hint, href: siteHref(l.href, inner, lang) }))
 
 export const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, '')}`
 
-/** The built-in Arabic text with what the settings replace. */
-export function siteContent(s: SiteInfo | null): Content {
-  if (!s) return ar
+/** The built-in text with what the settings replace. English sentences nobody has written yet keep the built-in ones. */
+export function siteContent(s: SiteInfo | null, lang: Lang = 'ar'): Content {
+  if (!s) return lang === 'en' ? en : ar
   const place = s.mapLat !== null && s.mapLng !== null
+  const reach = {
+    email: s.email,
+    phone: s.phone,
+    phoneHref: telHref(s.phone),
+    mapHref: place ? `https://www.openstreetmap.org/?mlat=${s.mapLat}&mlon=${s.mapLng}#map=15/${s.mapLat}/${s.mapLng}` : '',
+    facebook: safeHref(s.facebook),
+    youtube: safeHref(s.youtube),
+    x: safeHref(s.x),
+  }
+  if (lang === 'en') {
+    const { siteName, address, followNote, rights } = s.en ?? {}
+    return {
+      ...en,
+      brand: siteName && siteName !== en.brand.full ? { line1: siteName, line2: '', full: siteName, logo: s.logo } : { ...en.brand, logo: s.logo },
+      contact: { ...en.contact, ...reach, address: address || en.contact.address, followNote: followNote || en.contact.followNote, rights: rights || en.contact.rights },
+    }
+  }
   return {
     ...ar,
     brand: s.siteName && s.siteName !== ar.brand.full ? { line1: s.siteName, line2: '', full: s.siteName, logo: s.logo } : { ...ar.brand, logo: s.logo },
     ui: { ...ar.ui, switchLangHref: s.language === 'ar' ? '' : ar.ui.switchLangHref },
     contact: {
       ...ar.contact,
-      email: s.email,
-      phone: s.phone,
-      phoneHref: telHref(s.phone),
+      ...reach,
       address: s.address,
-      mapHref: place ? `https://www.openstreetmap.org/?mlat=${s.mapLat}&mlon=${s.mapLng}#map=15/${s.mapLat}/${s.mapLng}` : '',
-      facebook: safeHref(s.facebook),
-      youtube: safeHref(s.youtube),
-      x: safeHref(s.x),
       followNote: s.followNote,
       rights: s.rights,
     },
@@ -129,7 +147,7 @@ export function Closed({ t, site }: { t: Content; site: SiteInfo }) {
       <img src={t.brand.logo || '/brand/logo-mark-160.png'} alt="" width="72" height="72" />
       <p className="site-closed-name" translate="no">{t.brand.full}</p>
       <h1>{title}</h1>
-      <p>{en ? 'Please come back later.' : site.maintenanceMessage || 'عد إلينا لاحقًا.'}</p>
+      <p>{en ? site.en?.maintenanceMessage || 'Please come back later.' : site.maintenanceMessage || 'عد إلينا لاحقًا.'}</p>
       {phone || email ? (
         <ul>
           {phone ? (

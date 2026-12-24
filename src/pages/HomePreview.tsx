@@ -5,30 +5,34 @@ import { api } from '../cms/api'
 import { Picture, type MediaMap } from '../cms/Blocks'
 import { fmtDate, thumbnail } from '../cms/format'
 import { useQuery, useRoute } from '../cms/hooks'
+import { HOME_SECTION_EN, inLang, mediaIn, only } from '../cms/english'
 import { HOME_SECTION } from '../cms/labels'
+import { innerBase, LangCtx, useBase, useLang, useSay } from '../cms/lang'
 import { menuNav, siteContent, siteHref, useHead, useSite, type SiteInfo } from '../cms/site'
-import type { HomeConfig, HomeSection, PublicItem } from '../cms/types'
+import type { HomeConfig, HomeSection, Lang, Menus, PublicItem } from '../cms/types'
 import type { Content, NavItem, Project } from '../content/types'
 import { NewsRow } from './Lists'
 import { covers, Loading, PageProblem, toMap } from './shared'
 
 /** Picks the section's items: chosen ones in order, or the latest. Anything no longer public drops out. */
-async function itemsFor(s: HomeSection | undefined, type: 'news' | 'projects') {
+async function itemsFor(s: HomeSection | undefined, type: 'news' | 'projects', lang: Lang) {
   if (!s?.visible) return []
   const q = s.mode === 'manual' ? { ids: s.itemIds.join(',') || 'none', limit: 12 } : { limit: s.count, ...(type === 'news' ? { onHome: true } : {}) }
-  return (await api.public.list(type, q)).results
+  return inLang((await api.public.list(type, { ...q, ...only(lang) })).results, lang)
 }
 
 const BUILT_IN = ['about', 'services', 'projects', 'process']
 
-export async function loadHome(preview: boolean) {
+const NO_MENUS: Menus = { header: [], footer: [] }
+
+export async function loadHome(preview: boolean, lang: Lang) {
   // Started together: visitors wait for all of them.
-  const rest = Promise.all([api.public.list('news', { breaking: true, limit: 1 }), api.public.menus()])
+  const rest = Promise.all([api.public.list('news', { breaking: true, limit: 1, ...only(lang) }), lang === 'en' ? api.public.menus(lang).catch(() => NO_MENUS) : api.public.menus()])
   rest.catch(() => {})
-  const home = await api.public.home(preview)
+  const home = await api.public.home(preview, lang)
   if (!BUILT_IN.every((id) => home.sections.some((s) => s.id === id))) throw new Error('Incomplete homepage')
   const by = (id: string) => home.sections.find((s) => s.id === id)
-  const [projects, news, [breaking, menus]] = await Promise.all([itemsFor(by('projects'), 'projects'), itemsFor(by('news'), 'news'), rest])
+  const [projects, news, [breaking, menus]] = await Promise.all([itemsFor(by('projects'), 'projects', lang), itemsFor(by('news'), 'news', lang), rest])
   const ids = [
     home.hero.workerId,
     home.hero.waterId,
@@ -38,15 +42,16 @@ export async function loadHome(preview: boolean) {
   ].filter(Boolean)
   const [own, newsCovers] = await Promise.all([api.public.media([...new Set(ids)]), covers(news)])
   const media = { ...toMap(own), ...newsCovers }
-  return { home, projects, news, breaking: breaking.results[0], menus, media }
+  return { home, projects, news, breaking: inLang(breaking.results, lang)[0], menus, media: mediaIn(media, lang) }
 }
 
-function toProject(x: PublicItem, media: MediaMap): Project {
+function toProject(x: PublicItem, media: MediaMap, lang: Lang): Project {
+  const en = lang === 'en'
   const p = x.fields.project!
   const photos = x.fields.blocks
     .flatMap((b) => (b.type === 'gallery' ? b.mediaIds : []))
     .slice(0, 6)
-    .flatMap((i) => (media[i] ? [{ src: thumbnail(media[i], 480), alt: media[i].alt }] : []))
+    .flatMap((i) => (media[i] ? [{ src: thumbnail(media[i], 480), alt: media[i].alt || (en ? x.fields.title : '') }] : []))
   return {
     id: x.id,
     kind: p.kind,
@@ -55,16 +60,17 @@ function toProject(x: PublicItem, media: MediaMap): Project {
     date: x.publishedAt.slice(0, 10),
     summary: x.fields.summary,
     sites: p.sites.length ? p.sites.map((s) => ({ name: s.name, code: s.code || undefined })) : undefined,
-    sitesLabel: 'المواقع',
+    sitesLabel: en ? 'Sites' : 'المواقع',
     photos: photos.length ? photos : undefined,
-    source: `/pages/#/projects/${encodeURIComponent(x.fields.slug)}`,
-    sourceLabel: 'تفاصيل المشروع',
+    source: `/pages/${innerBase(lang)}/projects/${encodeURIComponent(x.fields.slug)}`,
+    sourceLabel: en ? 'Project details' : 'تفاصيل المشروع',
   }
 }
 
-function toContent(d: Awaited<ReturnType<typeof loadHome>>, site: SiteInfo | null): Content {
+function toContent(d: Awaited<ReturnType<typeof loadHome>>, site: SiteInfo | null, lang: Lang): Content {
   const { home, menus, media } = d
-  const base = siteContent(site)
+  const en = lang === 'en'
+  const base = siteContent(site, lang)
   const h = home.hero
   const by = (id: string) => home.sections.find((x) => x.id === id)!
   const heads = (id: string) => {
@@ -74,15 +80,15 @@ function toContent(d: Awaited<ReturnType<typeof loadHome>>, site: SiteInfo | nul
   const src = (id: string, fallback: string) => (media[id] ? thumbnail(media[id], 1200) : '') || fallback
   return {
     ...base,
-    nav: menuNav(menus.header),
-    footerNav: menuNav(menus.footer),
+    nav: en && !menus.header.length ? base.nav : menuNav(menus.header, false, lang),
+    footerNav: en && !menus.footer.length ? undefined : menuNav(menus.footer, false, lang),
     hero: {
       ...base.hero,
       ...h,
       primary: h.primaryLabel,
       secondary: h.secondaryLabel,
-      primaryHref: siteHref(h.primaryHref),
-      secondaryHref: siteHref(h.secondaryHref),
+      primaryHref: siteHref(h.primaryHref, false, lang),
+      secondaryHref: siteHref(h.secondaryHref, false, lang),
       photoSrcs: {
         worker: src(h.workerId, '/images/worker.jpg'),
         water: src(h.waterId, '/images/water-pipe.jpg'),
@@ -102,22 +108,24 @@ function toContent(d: Awaited<ReturnType<typeof loadHome>>, site: SiteInfo | nul
     },
     services: {
       ...heads('services'),
-      items: by('services').entries.map((e) => ({ title: e.title, body: e.body, tags: e.extra.split('،').map((x) => x.trim()).filter(Boolean) })),
+      items: by('services').entries.map((e) => ({ title: e.title, body: e.body, tags: e.extra.split(en ? /[،,]/ : '،').map((x) => x.trim()).filter(Boolean) })),
     },
-    projects: { ...heads('projects'), items: d.projects.length ? d.projects.map((p) => toProject(p, media)) : base.projects.items },
+    projects: { ...heads('projects'), items: d.projects.length ? d.projects.map((p) => toProject(p, media, lang)) : base.projects.items },
     process: { ...heads('process'), steps: by('process').entries.map((e) => ({ title: e.title, body: e.body, example: e.extra })) },
   }
 }
 
 function Frame({ s, n, children }: { s: HomeSection; n: number; children: ReactNode }) {
+  const names = useLang() === 'en' ? HOME_SECTION_EN : HOME_SECTION
+  const name = s.label || names[s.id]
   return (
     <section id={s.id} className="section" aria-labelledby={`${s.id}-title`}>
       <div className="shell">
         <div className="section-head">
           <div>
-            <Eyebrow n={n}>{s.label || HOME_SECTION[s.id]}</Eyebrow>
+            <Eyebrow n={n}>{name}</Eyebrow>
             <h2 id={`${s.id}-title`} className="h2">
-              {s.titleBefore || s.titleAccent || s.titleAfter ? <Accented before={s.titleBefore} accent={s.titleAccent} after={s.titleAfter} /> : s.label || HOME_SECTION[s.id]}
+              {s.titleBefore || s.titleAccent || s.titleAfter ? <Accented before={s.titleBefore} accent={s.titleAccent} after={s.titleAfter} /> : name}
             </h2>
           </div>
           {s.intro ? <p className="section-intro">{s.intro}</p> : null}
@@ -128,7 +136,7 @@ function Frame({ s, n, children }: { s: HomeSection; n: number; children: ReactN
   )
 }
 
-function body(s: HomeSection, d: Awaited<ReturnType<typeof loadHome>>): ReactNode {
+function body(s: HomeSection, d: Awaited<ReturnType<typeof loadHome>>, lang: Lang): ReactNode {
   const { media, news } = d
   switch (s.id) {
     case 'news':
@@ -139,8 +147,8 @@ function body(s: HomeSection, d: Awaited<ReturnType<typeof loadHome>>): ReactNod
               <NewsRow key={x.id} x={x} media={media} />
             ))}
           </div>
-          <a className="pg-btn pg-more" href="/pages/#/news">
-            كل الأخبار
+          <a className="pg-btn pg-more" href={`/pages/${innerBase(lang)}/news`}>
+            {lang === 'en' ? 'All news' : 'كل الأخبار'}
           </a>
         </>
       ) : null
@@ -149,7 +157,7 @@ function body(s: HomeSection, d: Awaited<ReturnType<typeof loadHome>>): ReactNod
         <ul className="pg-links">
           {s.entries.map((e) => (
             <li key={e.id}>
-              <a href={siteHref(e.extra) || undefined}>
+              <a href={siteHref(e.extra, false, lang) || undefined}>
                 <strong>{e.title}</strong>
                 <span>{e.body}</span>
               </a>
@@ -186,7 +194,7 @@ function body(s: HomeSection, d: Awaited<ReturnType<typeof loadHome>>): ReactNod
         <ul className="pg-partners">
           {s.entries.map((e) => (
             <li key={e.id}>
-              <a href={siteHref(e.extra) || undefined}>{media[e.mediaId] ? <Picture media={media[e.mediaId]} /> : e.title}</a>
+              <a href={siteHref(e.extra, false, lang) || undefined}>{media[e.mediaId] ? <Picture media={lang === 'en' ? { ...media[e.mediaId], alt: e.title } : media[e.mediaId]} /> : e.title}</a>
             </li>
           ))}
         </ul>
@@ -203,7 +211,7 @@ function visibleSections(home: HomeConfig, d: Awaited<ReturnType<typeof loadHome
     // Until the first project is published, the ones written into the page stay.
     if (s.id === 'projects') return d.projects.length > 0 || s.mode === 'auto'
     if (BUILT_IN.includes(s.id)) return s.entries.length > 0
-    return body(s, d) !== null
+    return body(s, d, 'ar') !== null
   })
 }
 
@@ -212,24 +220,31 @@ function HomeHead({ live }: { live: boolean }) {
   return null
 }
 
+function Breaking({ x }: { x: PublicItem }) {
+  const base = useBase()
+  const lang = useLang()
+  const say = useSay()
+  return (
+    <p className="pg-breaking">
+      <strong>{say('عاجل', 'Breaking')}</strong>
+      <a href={`/pages/${base}/news/${encodeURIComponent(x.fields.slug)}`}>{x.fields.title}</a>
+      <time dateTime={x.publishedAt}>{fmtDate(x.publishedAt, lang)}</time>
+    </p>
+  )
+}
+
 /** The homepage as the dashboard describes it. */
-export function ManagedHome({ data, site }: { data: Awaited<ReturnType<typeof loadHome>>; site: SiteInfo | null }) {
+export function ManagedHome({ data, site, lang }: { data: Awaited<ReturnType<typeof loadHome>>; site: SiteInfo | null; lang: Lang }) {
   const sections = visibleSections(data.home, data)
-  const content = toContent(data, site)
+  const content = toContent(data, site, lang)
   // A menu link to a section that is not on the page would lead nowhere.
   const leads = (l: NavItem) => {
-    const id = l.href?.replace('#', '') ?? ''
-    return !(l.href?.startsWith('#') && id in HOME_SECTION) || sections.some((x) => x.id === id)
+    const id = l.href?.replace('#', '') ?? l.id
+    return !((l.href ?? '#').startsWith('#') && id in HOME_SECTION) || sections.some((x) => x.id === id)
   }
   return (
-    <>
-      {data.breaking ? (
-        <p className="pg-breaking">
-          <strong>عاجل</strong>
-          <a href={`/pages/#/news/${encodeURIComponent(data.breaking.fields.slug)}`}>{data.breaking.fields.title}</a>
-          <time dateTime={data.breaking.publishedAt}>{fmtDate(data.breaking.publishedAt)}</time>
-        </p>
-      ) : null}
+    <LangCtx value={lang}>
+      {data.breaking ? <Breaking x={data.breaking} /> : null}
       <App
         t={{ ...content, nav: content.nav.filter(leads), footerNav: content.footerNav?.filter(leads) }}
         order={sections.map((s) => s.id)}
@@ -238,27 +253,28 @@ export function ManagedHome({ data, site }: { data: Awaited<ReturnType<typeof lo
             s.id,
             (n: number) => (
               <Frame s={s} n={n}>
-                {body(s, data)}
+                {body(s, data, lang)}
               </Frame>
             ),
           ]),
         )}
       />
-    </>
+    </LangCtx>
   )
 }
 
 export default function HomePreview() {
   const { query } = useRoute()
   const site = useSite()
+  const lang = useLang()
   const live = query.get('live') === '1'
-  const { data, error, reload } = useQuery(() => loadHome(!live), String(live))
+  const { data, error, reload } = useQuery(() => loadHome(!live, lang), `${live}/${lang}`)
   if (error) return <PageProblem error={error} retry={reload} />
   if (!data) return <Loading />
   return (
     <>
       <HomeHead live={live} />
-      <ManagedHome data={data} site={site} />
+      <ManagedHome data={data} site={site} lang={lang} />
     </>
   )
 }

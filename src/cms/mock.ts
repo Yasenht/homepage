@@ -2,11 +2,12 @@
  * Demo adapter: answers the same requests as the real server, from the browser's own storage.
  * It exists so the interface can be reviewed before the backend is ready; it is never loaded when VITE_API_URL is set.
  */
+import { isBlankHome, isEnglish, missingEnglish, SETTINGS_TEXT } from './english'
 import { CODE_LENGTH, dayKey, fold, slugify, uid } from './format'
 import { ApiError, type Method, type Query, type Transport } from './http'
 import { DOC_KIND, STATUS } from './labels'
 import { allows, effectiveGrants } from './permissions'
-import { emptyFields, seed, type DB } from './seed'
+import { emptyEnglish, emptyFields, seed, type DB } from './seed'
 import type {
   Action,
   Activity,
@@ -15,12 +16,14 @@ import type {
   ContentType,
   ErrorCode,
   Fields,
+  HomeConfig,
   Media,
   Message,
   Module,
   PublicItem,
   Role,
   Session,
+  SettingsText,
   Status,
   Term,
   User,
@@ -30,16 +33,39 @@ const KEY = 'jehaz-cms-demo-v1'
 const SESSION = 'jehaz-cms-session'
 const TYPES: ContentType[] = ['news', 'posts', 'projects', 'pages', 'documents']
 
+/** What the server's migration does: an empty English side, also for demo data stored before it existed. */
+function complete(db: DB) {
+  if (!db.homeEn) {
+    const { hero, sections } = db.home.live
+    const blank: HomeConfig = {
+      hero: { ...hero, titleBefore: '', titleAccent: '', titleAfter: '', lead: '', primaryLabel: '', primaryHref: '', secondaryLabel: '', secondaryHref: '', places: [], workerId: '', waterId: '', rigId: '' },
+      sections: sections.map(({ id }) => ({ id, visible: false, label: '', titleBefore: '', titleAccent: '', titleAfter: '', intro: '', mode: 'auto', count: 4, itemIds: [], entries: [] })),
+    }
+    db.homeEn = { draft: blank, live: structuredClone(blank), updatedAt: '', updatedBy: '', version: 1 }
+  }
+  db.menusEn ??= { header: [], footer: [] }
+  for (const it of db.content)
+    for (const f of [it.fields, it.live, ...(db.versions[it.id] ?? []).map((v) => v.fields)]) if (f) f.en = { ...emptyEnglish(it.type), ...f.en }
+  const none = Object.fromEntries(SETTINGS_TEXT.map((k) => [k, ''])) as unknown as SettingsText
+  db.settings.en = { ...none, ...db.settings.en }
+  for (const t of db.terms) t.nameEn ??= ''
+  for (const m of db.media) {
+    m.altEn ??= ''
+    m.creditEn ??= ''
+  }
+  return db
+}
+
 function load(): DB {
   const raw = localStorage.getItem(KEY)
   if (raw) {
     try {
-      return JSON.parse(raw) as DB
+      return complete(JSON.parse(raw) as DB)
     } catch {
       /* unreadable demo data: start again */
     }
   }
-  const db = seed()
+  const db = complete(seed())
   store(db)
   return db
 }
@@ -132,6 +158,8 @@ function textOf(f: Fields) {
   return fold([f.title, f.subtitle, f.summary, f.document?.number, f.project?.city, JSON.stringify(f.blocks)].join(' '))
 }
 
+const englishText = (f: Fields) => fold(JSON.stringify([f.en, f.document?.number]))
+
 const isPublic = (it: ContentItem) => !!it.live && (!it.live.expiresAt || it.live.expiresAt > now())
 const toPublic = (it: ContentItem, fields = it.live!): PublicItem => {
   const f = structuredClone(fields)
@@ -148,7 +176,7 @@ function checkSlug(c: Ctx, it: ContentItem) {
   const clash = c.db.content.find((x) => x.type === it.type && x.id !== it.id && x.fields.slug === it.fields.slug)
   if (it.fields.slug && clash) bad({ slug: `هذا الرابط مستخدم في «${clash.fields.title}». اختر رابطًا آخر.` })
 }
-function checkReady(it: ContentItem) {
+function checkReady(c: Ctx, it: ContentItem) {
   const f = it.fields
   const e: Record<string, string> = {}
   if (!f.title.trim()) e.title = 'اكتب العنوان.'
@@ -157,6 +185,11 @@ function checkReady(it: ContentItem) {
   if (it.type === 'news' && !f.coverId) e.coverId = 'اختر صورة رئيسية للخبر.'
   if (f.news?.breaking && !f.news.breakingUntil) e.breakingUntil = 'حدد متى ينتهي ظهور الخبر العاجل.'
   if (f.document && !f.document.fileId) e.fileId = `أرفق ملف ${DOC_KIND[f.document.kind]}.`
+  if (c.db.settings.language === 'ar-en') {
+    const missing = missingEnglish(f)
+    if (!Object.keys(e).length && Object.keys(missing).length) bad(missing, 'أكمل النصوص الإنجليزية قبل المتابعة.')
+    Object.assign(e, missing)
+  }
   if (Object.keys(e).length) bad(e, 'أكمل الحقول الناقصة قبل المتابعة.')
 }
 
@@ -253,7 +286,7 @@ function act(c: Ctx) {
 
   if (action === 'submit' || action === 'publish' || action === 'schedule') {
     checkSlug(c, it)
-    checkReady(it)
+    checkReady(c, it)
   }
   if ((action === 'publish' || action === 'schedule') && c.db.settings.separateApprover && (lastSubmit ?? it.ownerId) === s.user.id)
     throw new ApiError(403, 'الإعدادات تشترط أن يعتمد المحتوى شخص غير كاتبه.')
@@ -352,6 +385,7 @@ function usage(db: DB, mediaId: string) {
       .filter((it) => has(it.fields) || has(it.live))
       .map((it) => ({ label: it.fields.title || 'بدون عنوان', href: `/${it.type}/${it.id}`, live: has(it.live) })),
     ...(has(db.home) ? [{ label: 'الصفحة الرئيسية', href: '/home', live: has(db.home.live) }] : []),
+    ...(has(db.homeEn) ? [{ label: 'الصفحة الإنجليزية', href: '/home', live: has(db.homeEn!.live) }] : []),
     ...(has([db.settings.logoId, db.settings.faviconId]) ? [{ label: 'إعدادات الموقع', href: '/settings', live: true }] : []),
   ]
 }
@@ -448,9 +482,10 @@ function listPublic(c: Ctx) {
         (!q.from || dayKey(x.publishedAt) >= q.from) &&
         (!q.to || dayKey(x.publishedAt) <= q.to) &&
         (!q.breaking || (!!x.fields.news?.breaking && x.fields.news.breakingUntil > now())) &&
+        (q.lang !== 'en' || !!x.fields.en?.title.trim()) &&
         (!q.onHome || x.fields.news?.onHome !== false) &&
         (!q.exclude || x.id !== q.exclude) &&
-        (!needle || (!x.fields.noindex && textOf(x.fields).includes(needle))),
+        (!needle || (!x.fields.noindex && (q.lang === 'en' ? englishText(x.fields) : textOf(x.fields)).includes(needle))),
     )
   rows.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.publishedAt.localeCompare(a.publishedAt))
   if (ids) rows = ids.map((i) => rows.find((r) => r.id === i)).filter((r) => !!r)
@@ -571,7 +606,7 @@ on('GET', '/admin/content/:type', listContent)
 on('POST', '/admin/content/:type', (c) => {
   const type = c.p[0] as ContentType
   const s = need(c, type, 'create')
-  const f: Fields = { ...emptyFields(type), author: s.user.name, ...c.body.fields }
+  const f: Fields = { ...emptyFields(type), author: s.user.name, ...c.body.fields, en: { ...emptyEnglish(type), ...c.body.fields?.en } }
   f.slug = f.slug || slugify(f.title) || uid()
   const it: ContentItem = {
     id: `${type}-${uid()}`,
@@ -673,32 +708,41 @@ on('DELETE', '/admin/content/:type/:id/lock', (c) => {
 })
 
 /* ---------- Homepage and menus ---------- */
-const homeState = (c: Ctx) => ({ ...c.db.home, dirty: JSON.stringify(c.db.home.draft) !== JSON.stringify(c.db.home.live) })
-const homeWrite = (c: Ctx, action: Action, run: () => void, said: string) => {
-  const s = need(c, 'home', action)
-  if (c.body.version !== c.db.home.version) conflict('version_conflict', 'عدّل شخص آخر الصفحة الرئيسية بعد أن فتحتها.')
-  run()
-  c.db.home.version++
-  c.db.home.updatedAt = now()
-  c.db.home.updatedBy = s.user.id
-  log(c, said, 'home', 'الصفحة الرئيسية', '/home')
-  return homeState(c)
+/** The Arabic and the English side work alike and are stored apart. */
+const SIDES = [
+  { path: '', home: 'home', menus: 'menus', name: 'الصفحة الرئيسية', menusName: 'قوائم الموقع' },
+  { path: '/en', home: 'homeEn', menus: 'menusEn', name: 'الصفحة الإنجليزية', menusName: 'قوائم الصفحة الإنجليزية' },
+] as const
+for (const side of SIDES) {
+  const home = (c: Ctx) => c.db[side.home]!
+  const state = (c: Ctx) => ({ ...home(c), dirty: JSON.stringify(home(c).draft) !== JSON.stringify(home(c).live) })
+  const write = (c: Ctx, action: Action, run: () => void, said: string) => {
+    const s = need(c, 'home', action)
+    if (c.body.version !== home(c).version) conflict('version_conflict', 'عدّل شخص آخر الصفحة الرئيسية بعد أن فتحتها.')
+    run()
+    home(c).version++
+    home(c).updatedAt = now()
+    home(c).updatedBy = s.user.id
+    log(c, said, 'home', side.name, '/home')
+    return state(c)
+  }
+  on('GET', `/admin/home${side.path}`, (c) => (need(c, 'home', 'view'), state(c)))
+  on('PUT', `/admin/home${side.path}`, (c) => write(c, 'edit', () => (home(c).draft = c.body.draft), 'عدّل مسودة'))
+  on('POST', `/admin/home${side.path}/publish`, (c) => write(c, 'publish', () => (home(c).live = structuredClone(home(c).draft)), 'نشر'))
+  on('POST', `/admin/home${side.path}/discard`, (c) => write(c, 'edit', () => (home(c).draft = structuredClone(home(c).live)), 'تجاهل تعديلات'))
+  on('GET', `/admin/menus${side.path}`, (c) => (need(c, 'menus', 'view'), c.db[side.menus]))
+  on('PUT', `/admin/menus${side.path}`, (c) => {
+    need(c, 'menus', 'edit')
+    c.db[side.menus] = c.body
+    log(c, 'عدّل', 'menus', side.menusName, '/menus')
+    return c.body
+  })
+  on('GET', `/public/home${side.path}`, (c) => {
+    if (c.q.preview) return (need(c, 'home', 'view'), home(c).draft)
+    return isBlankHome(home(c).live) ? missing() : home(c).live
+  })
+  on('GET', `/public/menus${side.path}`, (c) => c.db[side.menus])
 }
-on('GET', '/admin/home', (c) => (need(c, 'home', 'view'), homeState(c)))
-on('PUT', '/admin/home', (c) => homeWrite(c, 'edit', () => (c.db.home.draft = c.body.draft), 'عدّل مسودة'))
-on('POST', '/admin/home/publish', (c) =>
-  homeWrite(c, 'publish', () => (c.db.home.live = structuredClone(c.db.home.draft)), 'نشر'),
-)
-on('POST', '/admin/home/discard', (c) =>
-  homeWrite(c, 'edit', () => (c.db.home.draft = structuredClone(c.db.home.live)), 'تجاهل تعديلات'),
-)
-on('GET', '/admin/menus', (c) => (need(c, 'menus', 'view'), c.db.menus))
-on('PUT', '/admin/menus', (c) => {
-  need(c, 'menus', 'edit')
-  c.db.menus = c.body
-  log(c, 'عدّل', 'menus', 'قوائم الموقع', '/menus')
-  return c.db.menus
-})
 
 /* ---------- Media ---------- */
 on('GET', '/admin/media', (c) => {
@@ -720,7 +764,14 @@ on('POST', '/admin/media', upload)
 on('PATCH', '/admin/media/:id', (c) => {
   need(c, 'media', 'edit')
   const m = c.db.media.find((x) => x.id === c.p[0]) ?? missing()
-  return Object.assign(m, c.body)
+  const next = { ...m, ...c.body } as Media
+  if (c.db.settings.language === 'ar-en') {
+    const e: Record<string, string> = {}
+    if (next.alt.trim() && !isEnglish(next.altEn)) e.altEn = 'اكتب وصف الصورة بالإنجليزية.'
+    if (next.credit.trim() && !isEnglish(next.creditEn)) e.creditEn = 'اكتب المصدر بالإنجليزية.'
+    if (Object.keys(e).length) bad(e)
+  }
+  return Object.assign(m, next)
 })
 on('GET', '/admin/media/:id/usage', (c) => (need(c, 'media', 'view'), usage(c.db, c.p[0])))
 on('DELETE', '/admin/media/:id', (c) => {
@@ -776,11 +827,13 @@ const saveTerm = (c: Ctx) => {
   need(c, 'taxonomies', c.p[0] ? 'edit' : 'create')
   const name = String(c.body.name ?? '').trim()
   if (!name) bad({ name: 'اكتب الاسم.' })
+  const nameEn = String(c.body.nameEn ?? '').trim()
+  if (!isEnglish(nameEn) && c.body.kind !== 'department' && c.db.settings.language === 'ar-en') bad({ nameEn: 'اكتب الاسم بالإنجليزية.' })
   if (c.db.terms.some((t) => t.kind === c.body.kind && t.id !== c.p[0] && fold(t.name) === fold(name)))
     bad({ name: 'هذا الاسم موجود من قبل.' })
   const old = c.db.terms.find((t) => t.id === c.p[0])
-  if (old) return Object.assign(old, c.body, { name })
-  const t: Term = { id: `t-${uid()}`, kind: c.body.kind, name, scope: c.body.scope ?? '' }
+  if (old) return Object.assign(old, c.body, { name, nameEn })
+  const t: Term = { id: `t-${uid()}`, kind: c.body.kind, name, nameEn, scope: c.body.scope ?? '' }
   c.db.terms.push(t)
   return t
 }
@@ -885,7 +938,12 @@ on('PATCH', '/admin/settings', (c) => {
   if (c.body.siteName !== undefined && !c.body.siteName.trim()) bad({ siteName: 'اكتب اسم الموقع.' })
   for (const k of ['mailFrom', 'mailHost'] as const)
     if (c.body[k] !== undefined && c.body[k] !== c.db.settings[k]) bad({ [k]: 'يُضبط هذا الحقل على الخادم.' })
-  Object.assign(c.db.settings, c.body)
+  const next = { ...c.db.settings, ...c.body, en: { ...c.db.settings.en, ...c.body.en } }
+  if (next.language === 'ar-en') {
+    const missing = SETTINGS_TEXT.filter((k) => (k in c.body || k in (c.body.en ?? {})) && next[k].trim() && !isEnglish(next.en[k]))
+    if (missing.length) bad(Object.fromEntries(missing.map((k) => [`en.${k}`, 'اكتبه بالإنجليزية.'])))
+  }
+  c.db.settings = next
   log(c, 'عدّل', 'settings', 'إعدادات الموقع', '/settings')
   return c.db.settings
 })
@@ -912,8 +970,6 @@ on('DELETE', '/admin/redirects/:id', (c) => {
 })
 
 /* ---------- Public site ---------- */
-on('GET', '/public/home', (c) => (c.q.preview ? (need(c, 'home', 'view'), c.db.home.draft) : c.db.home.live))
-on('GET', '/public/menus', (c) => c.db.menus)
 on('GET', '/public/settings', (c) => {
   const { notifyReview, notifyMessages, mailFrom, mailHost, analyticsConnected, requireTwoFactor, separateApprover, allowedBlocks, ...open } = c.db.settings
   return open
@@ -941,7 +997,7 @@ on('GET', '/public/redirects', (c) => {
 on('GET', '/public/search', (c) => {
   const t = fold(c.q.search ?? '').trim()
   if (t.length < 2) return { totalCount: 0, results: [] }
-  const rows = c.db.content.filter((it) => isPublic(it) && !it.live!.noindex && textOf(it.live!).includes(t)).map((it) => toPublic(it))
+  const rows = c.db.content.filter((it) => isPublic(it) && !it.live!.noindex && (c.q.lang === 'en' ? !!it.live!.en?.title && englishText(it.live!).includes(t) : textOf(it.live!).includes(t))).map((it) => toPublic(it))
   rows.sort((a, b) => Number(fold(b.fields.title).includes(t)) - Number(fold(a.fields.title).includes(t)))
   return page(rows, { limit: '50' })
 })
