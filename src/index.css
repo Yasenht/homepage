@@ -562,6 +562,53 @@ html[lang='en'] .brand-text {
     grid-column: 3;
   }
 }
+.menu-pages {
+  margin-block-start: 32px;
+}
+.menu-pages h2 {
+  margin: 0 0 12px;
+  font-size: 0.9375rem;
+  font-weight: 450;
+  color: var(--ink-2);
+}
+.menu-pages ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.menu-pages a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 18px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-weight: 500;
+  transition: background-color 200ms var(--ease);
+}
+.menu-pages a:hover {
+  background: var(--muted);
+}
+.projects-more {
+  margin-block-start: 32px;
+}
+.projects-more a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding-inline: 24px;
+  border: 1px solid var(--on-navy-2);
+  border-radius: 999px;
+  color: var(--on-navy);
+  font-weight: 500;
+  transition: background-color 200ms var(--ease);
+}
+.projects-more a:hover {
+  background: color-mix(in oklab, var(--on-navy) 12%, transparent);
+}
 .menu-foot {
   display: flex;
   flex-wrap: wrap;
@@ -1334,6 +1381,9 @@ html[lang='en'] .footer-big > span:first-child {
 @media (min-width: 900px) {
   .footer-grid {
     grid-template-columns: 1.4fr 1fr 1.2fr;
+  }
+  .footer-grid.has-pages {
+    grid-template-columns: 1.3fr 0.8fr 1fr 1.1fr;
   }
 }
 .footer-email {

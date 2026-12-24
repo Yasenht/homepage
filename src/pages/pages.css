@@ -885,3 +885,11 @@ a.blk-file:hover {
   max-height: 72px;
   width: auto;
 }
+
+/* Two buttons under the latest news of the homepage */
+.pg-both {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block-start: 32px;
+}
