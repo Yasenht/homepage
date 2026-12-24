@@ -10,6 +10,7 @@ import type {
   Activity,
   Block,
   BlockData,
+  Branch,
   ContentItem,
   ContentType,
   EnglishFields,
@@ -49,6 +50,7 @@ export interface DB {
   activity: Activity[]
   notices: (Notice & { userId: string })[]
   locks: Record<string, { userId: string; until: number }>
+  branches?: Branch[]
   temporaryPasswords?: Record<string, string>
 }
 
@@ -57,6 +59,44 @@ let n = 0
 const id = (p: string) => `${p}-${++n}`
 const b = (data: BlockData): Block => ({ ...data, id: id('b') })
 const p = (html: string) => b({ type: 'paragraph', html })
+
+/** The headquarters' address and phone are real, its point is approximate. The others only show how the map looks. */
+export const demoBranches = (): Branch[] => {
+  const example = (key: string, name: string, nameEn: string, lat: number, lng: number): Branch => ({
+    id: key,
+    name: `${name} (مثال)`,
+    nameEn: `${nameEn} (example)`,
+    city: name,
+    cityEn: nameEn,
+    address: '',
+    addressEn: '',
+    hours: '',
+    hoursEn: '',
+    group: 'outside',
+    isMain: false,
+    lat,
+    lng,
+    phones: [],
+    pageHref: '',
+    visible: true,
+  })
+  return [
+    {
+      ...example('br-hq', 'طرابلس', 'Tripoli', 32.872, 13.17),
+      name: 'المقر الرئيسي',
+      nameEn: 'Headquarters',
+      address: ar.contact.address,
+      addressEn: en.contact.address,
+      group: 'tripoli',
+      isMain: true,
+      phones: [ar.contact.phone],
+      pageHref: '#/contact',
+    },
+    example('br-misrata', 'مصراتة', 'Misrata', 32.375, 15.092),
+    example('br-benghazi', 'بنغازي', 'Benghazi', 32.117, 20.067),
+    example('br-sabha', 'سبها', 'Sabha', 27.038, 14.428),
+  ]
+}
 
 export const emptyEnglish = (type: ContentType): EnglishFields => ({
   title: '',
@@ -575,5 +615,6 @@ export function seed(): DB {
       },
     ],
     locks: {},
+    branches: demoBranches(),
   }
 }

@@ -451,6 +451,23 @@ X-CSRF-Token: …
 - لا يُحذف دور أساسي (`system: true`) ولا دور مرتبط بمستخدمين: 409.
 - أبقِ حساب مدير نظام فعّالًا واحدًا على الأقل.
 
+### الفروع
+
+تظهر على خريطة ليبيا في الصفحة الرئيسية. لا مسودة لها: كل حفظ يصل إلى الزوار فورًا.
+
+| الطلب | الصلاحية | الرد |
+|---|---|---|
+| `GET /admin/branches` | `branches.view` | `Branch[]` بترتيبها، ومنها المخفية |
+| `POST /admin/branches`, `PATCH /admin/branches/:id` | `branches.create`, `edit` | `Branch` |
+| `PUT /admin/branches/order` جسمه `{ ids }` | `branches.edit` | `Branch[]` بالترتيب الجديد، أو 409 `version_conflict` إن لم تطابق `ids` الفروع الموجودة |
+| `DELETE /admin/branches/:id` | `branches.delete` | `null` |
+
+- `name` و`city` و`lat` و`lng` إلزامية، والنقطة داخل: خط العرض 19 إلى 33.5، وخط الطول 9 إلى 25.5. الخطأ على `lat`.
+- كل رقم في `phones` ليبي كامل: 8 أو 9 خانات بعد حذف `+218` أو `00218` أو الصفر الأول. الخطأ على `phones`.
+- `pageHref` فارغ، أو يبدأ بـ`https://` أو `/` أو `#`.
+- ما دام `language` هو `ar-en`، يحتاج كل نص عربي مكتوب إلى إنجليزيته: `nameEn, cityEn, addressEn, hoursEn`.
+- فرع رئيسي واحد دائمًا: أول فرع يصبح رئيسيًا، وحفظ فرع بـ`isMain: true` يلغيه عن غيره في المعاملة نفسها. إلغاؤه مباشرة، أو حذف الرئيسي مع وجود غيره، يرد 409 `status_conflict`.
+
 ## 11. لوحة البداية والنشاط والإشعارات والإعدادات
 
 | الطلب | الصلاحية | الرد |
@@ -485,6 +502,7 @@ X-CSRF-Token: …
 | `GET /public/home/en` و`GET /public/menus/en` | مثلهما للصفحة الإنجليزية، والرئيسية 404 حتى تُنشر |
 | `GET /public/settings` | `PublicSettings` |
 | `GET /public/taxonomies` | `Term[]` |
+| `GET /public/branches` | `Branch[]`، الظاهرة فقط وبترتيبها |
 | `GET /public/media?ids=a,b` | `Media[]` |
 | `GET /public/content/:type` | `Page<PublicItem>` |
 | `GET /public/content/:type/:slug` | `PublicItem` أو 404. يقبل `slug` سابقًا ويعيد العنصر برابطه الحالي |
@@ -554,6 +572,7 @@ POST /public/messages
 | `terms`, `content_terms` | مفاتيح خارجية بدل المعرّفات داخل JSONB |
 | `media`, `media_usage` | `media_usage` يميز استخدام المسودة من المنشور، وعليه يعتمد منع الحذف |
 | `home_state`, `menus`, `settings`, `redirects` | |
+| `branches` | عمود للترتيب، وفهرس فريد جزئي يضمن فرعًا رئيسيًا واحدًا |
 | `messages`, `message_replies` | تسلسل `ref` لكل سنة دون تكرار عند التزامن |
 | `activity`, `notifications` | النشاط للإضافة فقط |
 
@@ -592,12 +611,12 @@ POST /public/messages
 
 | الدور | `id` | الوحدات | الإجراءات | النطاق |
 |---|---|---|---|---|
-| مدير النظام | `sysadmin` | `news` `posts` `projects` `pages` `documents` `home` `menus` `media` `messages` `taxonomies` `users` `roles` `settings` `activity` | `*` | `all` |
-| مدير الموقع | `siteadmin` | `news` `posts` `projects` `pages` `documents` `home` `menus` `media` `taxonomies` `messages` `activity` | `*` | `all` |
+| مدير النظام | `sysadmin` | `news` `posts` `projects` `pages` `documents` `home` `menus` `media` `messages` `taxonomies` `branches` `users` `roles` `settings` `activity` | `*` | `all` |
+| مدير الموقع | `siteadmin` | `news` `posts` `projects` `pages` `documents` `home` `menus` `media` `taxonomies` `branches` `messages` `activity` | `*` | `all` |
 | مدير الموقع | `siteadmin` | `settings` | `view` | `all` |
 | رئيس التحرير | `chief` | `news` `posts` `projects` `pages` `documents` | `view` `edit` `review` `approve` `publish` `schedule` `archive` `export` | `all` |
 | رئيس التحرير | `chief` | `home` | `*` | `all` |
-| رئيس التحرير | `chief` | `media` `taxonomies` | `view` `create` `edit` | `all` |
+| رئيس التحرير | `chief` | `media` `taxonomies` `branches` | `view` `create` `edit` | `all` |
 | رئيس التحرير | `chief` | `activity` | `view` | `all` |
 | محرر أخبار | `news` | `news` | `view` `create` `edit` `delete` `restore` | `own` |
 | محرر أخبار | `news` | `media` | `view` `create` | `all` |
@@ -633,6 +652,7 @@ POST /public/messages
 | `media` | `view` `create` `edit` `delete` |
 | `messages` | `view` `edit` `export` |
 | `taxonomies` | `view` `create` `edit` `delete` |
+| `branches` | `view` `create` `edit` `delete` |
 | `users` | `view` `create` `edit` |
 | `roles` | `view` `create` `edit` `delete` |
 | `settings` | `view` `edit` |
@@ -878,6 +898,7 @@ export type Module =
   | 'media'
   | 'messages'
   | 'taxonomies'
+  | 'branches'
   | 'users'
   | 'roles'
   | 'settings'
@@ -938,6 +959,30 @@ export interface Term {
   nameEn?: string
   /** Content type a category belongs to; empty means all. */
   scope: ContentType | ''
+}
+
+/** An office of the institution, shown on the homepage map. */
+export interface Branch {
+  id: string
+  name: string
+  city: string
+  address: string
+  hours: string
+  /** English of the four texts above. */
+  nameEn: string
+  cityEn: string
+  addressEn: string
+  hoursEn: string
+  /** Which heading of the list it stands under. */
+  group: 'tripoli' | 'outside'
+  /** Exactly one branch is the main one; it is selected when the page opens. */
+  isMain: boolean
+  lat: number
+  lng: number
+  phones: string[]
+  /** Link to a page about the branch; empty when there is none. */
+  pageHref: string
+  visible: boolean
 }
 
 export type MessageKind = 'message' | 'complaint' | 'suggestion'

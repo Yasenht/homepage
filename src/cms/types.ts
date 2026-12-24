@@ -235,6 +235,7 @@ export type Module =
   | 'media'
   | 'messages'
   | 'taxonomies'
+  | 'branches'
   | 'users'
   | 'roles'
   | 'settings'
@@ -295,6 +296,30 @@ export interface Term {
   nameEn?: string
   /** Content type a category belongs to; empty means all. */
   scope: ContentType | ''
+}
+
+/** An office of the institution, shown on the homepage map. */
+export interface Branch {
+  id: string
+  name: string
+  city: string
+  address: string
+  hours: string
+  /** English of the four texts above. */
+  nameEn: string
+  cityEn: string
+  addressEn: string
+  hoursEn: string
+  /** Which heading of the list it stands under. */
+  group: 'tripoli' | 'outside'
+  /** Exactly one branch is the main one; it is selected when the page opens. */
+  isMain: boolean
+  lat: number
+  lng: number
+  phones: string[]
+  /** Link to a page about the branch; empty when there is none. */
+  pageHref: string
+  visible: boolean
 }
 
 export type MessageKind = 'message' | 'complaint' | 'suggestion'

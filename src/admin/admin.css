@@ -2139,3 +2139,39 @@ select {
 .a-en-left {
   margin-block-end: 16px;
 }
+
+/* Branches */
+.a-branches {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+@media (min-width: 1200px) {
+  .a-branches {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+  }
+}
+.a-branches .a-badges:not(:empty) {
+  margin-inline-end: 8px;
+}
+.a-branches bdi {
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .a-branches .a-rows li {
+    flex-wrap: wrap;
+  }
+  .a-branches .a-rows li > div {
+    flex-basis: 100%;
+  }
+}
+.a-branch > p {
+  margin: 0;
+}
+.a-branch {
+  display: grid;
+  gap: 16px;
+}
+.a-branch-map {
+  --bg: var(--surface);
+}

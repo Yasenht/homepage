@@ -2,15 +2,17 @@
  * Demo adapter: answers the same requests as the real server, from the browser's own storage.
  * It exists so the interface can be reviewed before the backend is ready; it is never loaded when VITE_API_URL is set.
  */
+import { BRANCH_TEXT, checkBranch } from './branches'
 import { isBlankHome, isEnglish, missingEnglish, SETTINGS_TEXT } from './english'
 import { CODE_LENGTH, dayKey, fold, slugify, uid } from './format'
 import { ApiError, type Method, type Query, type Transport } from './http'
 import { DOC_KIND, STATUS } from './labels'
-import { allows, effectiveGrants } from './permissions'
-import { emptyEnglish, emptyFields, seed, type DB } from './seed'
+import { allows, DEFAULT_ROLES, effectiveGrants } from './permissions'
+import { demoBranches, emptyEnglish, emptyFields, seed, type DB } from './seed'
 import type {
   Action,
   Activity,
+  Branch,
   ContentAction,
   ContentItem,
   ContentType,
@@ -49,6 +51,13 @@ function complete(db: DB) {
   const none = Object.fromEntries(SETTINGS_TEXT.map((k) => [k, ''])) as unknown as SettingsText
   db.settings.en = { ...none, ...db.settings.en }
   for (const t of db.terms) t.nameEn ??= ''
+  if (!db.branches) {
+    db.branches = demoBranches()
+    for (const r of db.roles) {
+      const grants = DEFAULT_ROLES.find((d) => d.id === r.id)?.grants.branches
+      if (grants) r.grants.branches ??= grants
+    }
+  }
   for (const m of db.media) {
     m.altEn ??= ''
     m.creditEn ??= ''
@@ -849,6 +858,43 @@ on('DELETE', '/admin/taxonomies/:id', (c) => {
   c.db.terms = c.db.terms.filter((t) => t.id !== tid)
   return null
 })
+/* ---------- Branches ---------- */
+const branches = (c: Ctx) => c.db.branches!
+const saveBranch = (c: Ctx) => {
+  need(c, 'branches', c.p[0] ? 'edit' : 'create')
+  const list = branches(c)
+  const old = c.p[0] ? (list.find((b) => b.id === c.p[0]) ?? missing()) : undefined
+  const next = { ...old, ...c.body, id: old?.id ?? `br-${uid()}` } as Branch
+  for (const k of BRANCH_TEXT) next[k] = (next[k] ?? '').trim()
+  const e = checkBranch(next, c.db.settings.language === 'ar-en')
+  if (Object.keys(e).length) bad(e)
+  if (old?.isMain && !next.isMain) conflict('status_conflict', 'لا بد من فرع رئيسي. افتح الفرع الآخر واجعله رئيسيًا.')
+  if (!list.length) next.isMain = true
+  if (next.isMain) for (const b of list) b.isMain = false
+  if (old) Object.assign(old, next)
+  else list.push(next)
+  log(c, old ? 'عدّل فرع' : 'أضاف فرع', 'branches', next.name, '/branches')
+  return next
+}
+on('GET', '/admin/branches', (c) => (need(c, 'branches', 'view'), branches(c)))
+on('POST', '/admin/branches', saveBranch)
+on('PUT', '/admin/branches/order', (c) => {
+  need(c, 'branches', 'edit')
+  const ids: string[] = c.body.ids ?? []
+  const list = branches(c)
+  if (ids.length !== list.length || !list.every((b) => ids.includes(b.id))) conflict('version_conflict', 'تغيّرت قائمة الفروع. حدّث الصفحة ثم أعد الترتيب.')
+  c.db.branches = ids.map((x) => list.find((b) => b.id === x)!)
+  return c.db.branches
+})
+on('PATCH', '/admin/branches/:id', saveBranch)
+on('DELETE', '/admin/branches/:id', (c) => {
+  need(c, 'branches', 'delete')
+  const b = branches(c).find((x) => x.id === c.p[0]) ?? missing()
+  if (b.isMain && branches(c).length > 1) conflict('status_conflict', 'هذا هو الفرع الرئيسي. اجعل فرعًا آخر رئيسيًا ثم احذفه.')
+  c.db.branches = branches(c).filter((x) => x !== b)
+  log(c, 'حذف فرع', 'branches', b.name, '/branches')
+  return null
+})
 on('GET', '/admin/users/names', (c) => (me(c), c.db.users.map(({ id, name, active }) => ({ id, name, active }))))
 on('GET', '/admin/users', (c) => (need(c, 'users', 'view'), c.db.users))
 const saveUser = (c: Ctx) => {
@@ -975,6 +1021,7 @@ on('GET', '/public/settings', (c) => {
   return open
 })
 on('GET', '/public/taxonomies', (c) => c.db.terms)
+on('GET', '/public/branches', (c) => branches(c).filter((b) => b.visible))
 on('GET', '/public/media', (c) => c.db.media.filter((m) => c.q.ids?.split(',').includes(m.id)))
 on('GET', '/public/content/:type', listPublic)
 on('GET', '/public/content/:type/:slug', (c) => {

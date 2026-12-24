@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
 import App from '../App'
 import { Accented, Eyebrow } from '../components/ui'
+import Branches from '../branches/Branches'
 import { api } from '../cms/api'
 import { Picture, type MediaMap } from '../cms/Blocks'
+import { branchesIn } from '../cms/branches'
 import { fmtDate, thumbnail } from '../cms/format'
 import { useQuery, useRoute } from '../cms/hooks'
 import { englishHome, HOME_SECTION_EN, inLang, mediaIn, only } from '../cms/english'
@@ -42,12 +44,12 @@ const NO_MENUS: Menus = { header: [], footer: [] }
 
 export async function loadHome(preview: boolean, lang: Lang) {
   // Started together: visitors wait for all of them.
-  const rest = Promise.all([api.public.list('news', { breaking: true, limit: 1, ...only(lang) }), lang === 'en' ? api.public.menus(lang).catch(() => NO_MENUS) : api.public.menus(), staffPages(lang).catch(() => [])])
+  const rest = Promise.all([api.public.list('news', { breaking: true, limit: 1, ...only(lang) }), lang === 'en' ? api.public.menus(lang).catch(() => NO_MENUS) : api.public.menus(), staffPages(lang).catch(() => []), api.public.branches().catch(() => [])])
   rest.catch(() => {})
   const home = await homeConfig(preview, lang)
   if (!BUILT_IN.every((id) => home.sections.some((s) => s.id === id))) throw new Error('Incomplete homepage')
   const by = (id: string) => home.sections.find((s) => s.id === id)
-  const [projects, news, [breaking, menus, written]] = await Promise.all([itemsFor(by('projects'), 'projects', lang), latest(by('news'), lang), rest])
+  const [projects, news, [breaking, menus, written, offices]] = await Promise.all([itemsFor(by('projects'), 'projects', lang), latest(by('news'), lang), rest])
   const ids = [
     home.hero.workerId,
     home.hero.waterId,
@@ -57,7 +59,7 @@ export async function loadHome(preview: boolean, lang: Lang) {
   ].filter(Boolean)
   const [own, newsCovers] = await Promise.all([api.public.media([...new Set(ids)]), covers(news)])
   const media = { ...toMap(own), ...newsCovers }
-  return { home, projects, news, breaking: inLang(breaking.results, lang)[0], menus, written, media: mediaIn(media, lang) }
+  return { home, projects, news, breaking: inLang(breaking.results, lang)[0], menus, written, branches: branchesIn(offices, lang).map((b) => ({ ...b, pageHref: siteHref(b.pageHref, false, lang) })), media: mediaIn(media, lang) }
 }
 
 function toProject(x: PublicItem, media: MediaMap, lang: Lang): Project {
@@ -95,7 +97,7 @@ function toContent(d: Awaited<ReturnType<typeof loadHome>>, site: SiteInfo | nul
   const src = (id: string, fallback: string) => (media[id] ? thumbnail(media[id], 1200) : '') || fallback
   return {
     ...base,
-    pages: sitePages(d.written, false, lang),
+    pages: [...(d.branches.length ? [{ id: 'branches', label: en ? 'Our branches' : 'فروعنا', hint: '', href: '#branches' }] : []), ...sitePages(d.written, false, lang)],
     nav: en && !menus.header.length ? base.nav : menuNav(menus.header, false, lang),
     footerNav: en && !menus.footer.length ? undefined : menuNav(menus.footer, false, lang),
     hero: {
@@ -261,6 +263,7 @@ export function ManagedHome({ data, site, lang }: { data: Awaited<ReturnType<typ
   // A menu link to a section that is not on the page would lead nowhere.
   const leads = (l: NavItem) => {
     const id = l.href?.replace('#', '') ?? l.id
+    if (id === 'branches' && (l.href ?? '#').startsWith('#')) return data.branches.length > 0
     return !((l.href ?? '#').startsWith('#') && id in HOME_SECTION) || sections.some((x) => x.id === id)
   }
   /** Fresh news gets a link in the header, unless staff already placed one or hid it. */
@@ -279,6 +282,7 @@ export function ManagedHome({ data, site, lang }: { data: Awaited<ReturnType<typ
       <App
         t={{ ...content, hero, ui: { ...content.ui, headerCtaHref: reach(content.ui.headerCtaHref) }, nav: withNews(content.nav.filter(leads)), footerNav: content.footerNav?.filter(leads) }}
         order={sections.map((s) => s.id)}
+        after={(n) => (data.branches.length ? <Branches branches={data.branches} lang={lang} n={n} logo={content.brand.logo || undefined} /> : null)}
         extra={Object.fromEntries(
           sections.map((s) => [
             s.id,

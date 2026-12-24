@@ -453,6 +453,23 @@ Everything else is written in both languages in one place, and published togethe
 - A built-in role (`system: true`), or a role still assigned to users, cannot be deleted: 409.
 - Always keep at least one active system administrator account.
 
+### Branches
+
+Shown on the map of Libya on the homepage. They have no draft: every save reaches visitors at once.
+
+| Request | Permission | Response |
+|---|---|---|
+| `GET /admin/branches` | `branches.view` | `Branch[]` in order, hidden ones included |
+| `POST /admin/branches`, `PATCH /admin/branches/:id` | `branches.create`, `edit` | `Branch` |
+| `PUT /admin/branches/order` with `{ ids }` | `branches.edit` | `Branch[]` in the new order, or 409 `version_conflict` if `ids` does not match the existing branches |
+| `DELETE /admin/branches/:id` | `branches.delete` | `null` |
+
+- `name`, `city`, `lat` and `lng` are required. The point must lie within latitude 19 to 33.5 and longitude 9 to 25.5. Report errors on `lat`.
+- Every entry in `phones` is a complete Libyan number: 8 or 9 digits after removing `+218`, `00218` or the leading zero. Report errors on `phones`.
+- `pageHref` is empty, or starts with `https://`, `/` or `#`.
+- While `language` is `ar-en`, every filled Arabic text needs its English: `nameEn, cityEn, addressEn, hoursEn`.
+- There is always exactly one main branch. The first branch becomes main, and saving a branch with `isMain: true` clears it on the others in the same transaction. Clearing it directly, or deleting the main branch while others exist, returns 409 `status_conflict`.
+
 ## 11. Dashboard, activity, notifications and settings
 
 | Request | Permission | Response |
@@ -487,6 +504,7 @@ These need no session and read only from `live`.
 | `GET /public/home/en`, `GET /public/menus/en` | The same for the English page; the homepage is 404 until published |
 | `GET /public/settings` | `PublicSettings` |
 | `GET /public/taxonomies` | `Term[]` |
+| `GET /public/branches` | `Branch[]`, visible ones only, in order |
 | `GET /public/media?ids=a,b` | `Media[]` |
 | `GET /public/content/:type` | `Page<PublicItem>` |
 | `GET /public/content/:type/:slug` | `PublicItem` or 404. Accepts a former `slug` and returns the item with its current one |
@@ -556,6 +574,7 @@ These are suggestions from the frontend side. The decision belongs to the backen
 | `terms`, `content_terms` | Foreign keys instead of IDs inside JSONB |
 | `media`, `media_usage` | `media_usage` separates draft use from published use; the deletion rule depends on it |
 | `home_state`, `menus`, `settings`, `redirects` | |
+| `branches` | A position column, and a partial unique index that allows one main branch |
 | `messages`, `message_replies` | `ref` is numbered per year, with no duplicates under concurrency |
 | `activity`, `notifications` | Activity is append-only |
 
@@ -594,12 +613,12 @@ These are suggestions from the frontend side. The decision belongs to the backen
 
 | Role | Arabic name | `id` | Modules | Actions | Scope |
 |---|---|---|---|---|---|
-| System Administrator | مدير النظام | `sysadmin` | `news` `posts` `projects` `pages` `documents` `home` `menus` `media` `messages` `taxonomies` `users` `roles` `settings` `activity` | `*` | `all` |
-| Site Administrator | مدير الموقع | `siteadmin` | `news` `posts` `projects` `pages` `documents` `home` `menus` `media` `taxonomies` `messages` `activity` | `*` | `all` |
+| System Administrator | مدير النظام | `sysadmin` | `news` `posts` `projects` `pages` `documents` `home` `menus` `media` `messages` `taxonomies` `branches` `users` `roles` `settings` `activity` | `*` | `all` |
+| Site Administrator | مدير الموقع | `siteadmin` | `news` `posts` `projects` `pages` `documents` `home` `menus` `media` `taxonomies` `branches` `messages` `activity` | `*` | `all` |
 | Site Administrator | مدير الموقع | `siteadmin` | `settings` | `view` | `all` |
 | Editor-in-Chief | رئيس التحرير | `chief` | `news` `posts` `projects` `pages` `documents` | `view` `edit` `review` `approve` `publish` `schedule` `archive` `export` | `all` |
 | Editor-in-Chief | رئيس التحرير | `chief` | `home` | `*` | `all` |
-| Editor-in-Chief | رئيس التحرير | `chief` | `media` `taxonomies` | `view` `create` `edit` | `all` |
+| Editor-in-Chief | رئيس التحرير | `chief` | `media` `taxonomies` `branches` | `view` `create` `edit` | `all` |
 | Editor-in-Chief | رئيس التحرير | `chief` | `activity` | `view` | `all` |
 | News Contributor | محرر أخبار | `news` | `news` | `view` `create` `edit` `delete` `restore` | `own` |
 | News Contributor | محرر أخبار | `news` | `media` | `view` `create` | `all` |
@@ -635,6 +654,7 @@ Actions available in each module:
 | `media` | `view` `create` `edit` `delete` |
 | `messages` | `view` `edit` `export` |
 | `taxonomies` | `view` `create` `edit` `delete` |
+| `branches` | `view` `create` `edit` `delete` |
 | `users` | `view` `create` `edit` |
 | `roles` | `view` `create` `edit` `delete` |
 | `settings` | `view` `edit` |
@@ -880,6 +900,7 @@ export type Module =
   | 'media'
   | 'messages'
   | 'taxonomies'
+  | 'branches'
   | 'users'
   | 'roles'
   | 'settings'
@@ -940,6 +961,30 @@ export interface Term {
   nameEn?: string
   /** Content type a category belongs to; empty means all. */
   scope: ContentType | ''
+}
+
+/** An office of the institution, shown on the homepage map. */
+export interface Branch {
+  id: string
+  name: string
+  city: string
+  address: string
+  hours: string
+  /** English of the four texts above. */
+  nameEn: string
+  cityEn: string
+  addressEn: string
+  hoursEn: string
+  /** Which heading of the list it stands under. */
+  group: 'tripoli' | 'outside'
+  /** Exactly one branch is the main one; it is selected when the page opens. */
+  isMain: boolean
+  lat: number
+  lng: number
+  phones: string[]
+  /** Link to a page about the branch; empty when there is none. */
+  pageHref: string
+  visible: boolean
 }
 
 export type MessageKind = 'message' | 'complaint' | 'suggestion'

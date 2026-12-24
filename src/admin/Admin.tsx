@@ -13,6 +13,7 @@ import {
   LayoutTemplate,
   ListTree,
   LogOut,
+  MapPin,
   Megaphone,
   Menu as MenuIcon,
   MessageSquare,
@@ -37,6 +38,7 @@ import { allows } from '../cms/permissions'
 import type { ContentType, Module, Session, Term } from '../cms/types'
 import { Ctx, type AdminCtx, type AskOptions } from './ctx'
 import { ActivityLog } from './screens/ActivityLog'
+import { Branches } from './screens/Branches'
 import { Calendar } from './screens/Calendar'
 import { ContentList } from './screens/ContentList'
 import { Editor } from './screens/Editor'
@@ -205,6 +207,7 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
       links: [
         { href: '/home', label: MODULE.home, icon: LayoutTemplate, module: 'home' },
         { href: '/menus', label: MODULE.menus, icon: ListTree, module: 'menus' },
+        { href: '/branches', label: MODULE.branches, icon: MapPin, module: 'branches' },
         { href: '/media', label: MODULE.media, icon: Images, module: 'media' },
         { href: '/taxonomies', label: MODULE.taxonomies, icon: Tags, module: 'taxonomies' },
         { href: '/messages', label: MODULE.messages, icon: MessageSquare, module: 'messages', count: badges.data?.newMessages },
@@ -223,7 +226,7 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
 
   const [a = '', b] = parts
   const type = CONTENT_TYPES.find((t) => t === a)
-  const module = type ?? (['home', 'menus', 'media', 'taxonomies', 'messages', 'users', 'roles', 'activity', 'settings'].includes(a) ? (a as Module) : undefined)
+  const module = type ?? (['home', 'menus', 'branches', 'media', 'taxonomies', 'messages', 'users', 'roles', 'activity', 'settings'].includes(a) ? (a as Module) : undefined)
   let screen = (
     <Empty title="هذه الصفحة غير موجودة">
       <LinkBtn href="#/">اذهب إلى الرئيسية</LinkBtn>
@@ -242,6 +245,7 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
   else if (a === 'calendar') screen = <Calendar />
   else if (a === 'home') screen = <HomeManager />
   else if (a === 'menus') screen = <Menus />
+  else if (a === 'branches') screen = <Branches />
   else if (a === 'media') screen = <MediaLibrary />
   else if (a === 'taxonomies') screen = <Taxonomies />
   else if (a === 'messages') screen = <Messages id={b} />
