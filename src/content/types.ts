@@ -50,6 +50,8 @@ export interface Content {
   brand: { line1: string; line2: string; full: string; logo?: string }
   skip: string
   nav: NavItem[]
+  /** Links of the footer; without them it repeats `nav`. */
+  footerNav?: NavItem[]
   ui: {
     menu: string
     close: string

@@ -819,6 +819,15 @@ a.blk-file:hover {
   color: #fff;
   box-shadow: 0 12px 32px -12px rgb(6 43 87 / 0.5);
 }
+/* Room below the last line, so the fixed bar never covers it. */
+.pg-breaking ~ .site-footer {
+  padding-block-end: 96px;
+}
+@media (max-width: 640px) {
+  .pg-breaking ~ .site-footer {
+    padding-block-end: 148px;
+  }
+}
 .pg-breaking a {
   flex: 1 1 240px;
   text-decoration: underline;

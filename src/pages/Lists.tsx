@@ -86,7 +86,8 @@ export function NewsRow({ x, media, category, big }: { x: PublicItem; media: Med
           {category ? <span className="tag">{category}</span> : null}
         </p>
         <h2>
-          <a href={`#/${x.type}/${encodeURIComponent(x.fields.slug)}`}>{x.fields.title}</a>
+          {/* The whole address: this row is also shown on the homepage. */}
+          <a href={`/pages/#/${x.type}/${encodeURIComponent(x.fields.slug)}`}>{x.fields.title}</a>
         </h2>
         <p className="pg-sum">{x.fields.summary}</p>
       </div>

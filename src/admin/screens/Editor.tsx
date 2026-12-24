@@ -144,9 +144,10 @@ function Form({ first, lockedBy: lock0, reload }: { first: ContentItem; lockedBy
 
   // Refs mirror what the save queue needs, so a save always sends the latest text and version.
   const latest = useRef(f)
+  const newest = useRef(first)
   const version = useRef(first.version)
   const dirty = useRef(false)
-  const queue = useRef<Promise<ContentItem | null>>(Promise.resolve(first))
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
   const blocked = useRef(false)
 
   const gone = item.status === 'trashed' || item.status === 'archived'
@@ -156,6 +157,7 @@ function Form({ first, lockedBy: lock0, reload }: { first: ContentItem; lockedBy
 
   /** Takes over an item the server changed (restored version, workflow step). */
   const adopt = useCallback((it: ContentItem) => {
+    newest.current = it
     version.current = it.version
     latest.current = it.fields
     dirty.current = false
@@ -177,13 +179,16 @@ function Form({ first, lockedBy: lock0, reload }: { first: ContentItem; lockedBy
 
   const flush = useCallback(
     (manual = false) => {
-      queue.current = queue.current.then(async (last) => {
-        if (blocked.current || (!dirty.current && !manual)) return last
+      const next = queue.current.then(async () => {
+        if (blocked.current) return null
+        // Not the last saved one: publishing and the other actions change the version too.
+        if (!dirty.current && !manual) return newest.current
         const unsaved = dirty.current
         dirty.current = false
         setState('saving')
         try {
           const out = await api.content.save(type, id, latest.current, version.current, !manual)
+          newest.current = out
           version.current = out.version
           setItem(out)
           setErr((e) => (e?.status === 422 ? e : undefined))
@@ -207,7 +212,8 @@ function Form({ first, lockedBy: lock0, reload }: { first: ContentItem; lockedBy
           return null
         }
       })
-      return queue.current
+      queue.current = next
+      return next
     },
     [type, id, refresh],
   )
@@ -516,7 +522,7 @@ function Form({ first, lockedBy: lock0, reload }: { first: ContentItem; lockedBy
             </Panel>
             {f.news ? (
               <Panel title="خيارات الخبر">
-                <Toggle label="يظهر في الصفحة الرئيسية" checked={f.news.onHome} onChange={(v) => set('news', { ...f.news!, onHome: v })} />
+                <Toggle label="يظهر في الصفحة الرئيسية" hint="عندما يكون قسم الأخبار ظاهرًا في شاشة «الصفحة الرئيسية»." checked={f.news.onHome} onChange={(v) => set('news', { ...f.news!, onHome: v })} />
                 <Toggle label="خبر عاجل" hint="يظهر في شريط أعلى المحتوى حتى الموعد الذي تحدده." checked={f.news.breaking} onChange={(v) => set('news', { ...f.news!, breaking: v })} />
                 {f.news.breaking ? <WhenField label="ينتهي ظهور العاجل" value={f.news.breakingUntil} error={e.breakingUntil} onChange={(v) => set('news', { ...f.news!, breakingUntil: v })} /> : null}
                 <TextField label="المصدر" value={f.news.source} onChange={(v) => set('news', { ...f.news!, source: v })} />
