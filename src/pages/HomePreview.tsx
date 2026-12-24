@@ -12,7 +12,7 @@ import { HOME_SECTION } from '../cms/labels'
 import { innerBase, LangCtx, useBase, useLang, useSay } from '../cms/lang'
 import { ApiError } from '../cms/http'
 import { menuNav, siteContent, siteHref, sitePages, staffPages, useHead, useSite, type SiteInfo } from '../cms/site'
-import type { HomeConfig, HomeSection, Lang, Menus, PublicItem } from '../cms/types'
+import type { HomeConfig, HomeEntry, HomeSection, Lang, Menus, PublicItem } from '../cms/types'
 import type { Content, NavItem, Project } from '../content/types'
 import { NewsRow } from './Lists'
 import { covers, Loading, PageProblem, toMap } from './shared'
@@ -32,7 +32,7 @@ async function latest(s: HomeSection | undefined, lang: Lang) {
 }
 
 /** Until staff publish the English homepage, its built-in text shows, with the news and projects of the day. */
-const homeConfig = (preview: boolean, lang: Lang) =>
+export const homeConfig = (preview: boolean, lang: Lang) =>
   api.public.home(preview, lang).catch((e: unknown) => {
     if (lang === 'en' && !preview && e instanceof ApiError && e.status === 404) return englishHome()
     throw e
@@ -59,7 +59,7 @@ export async function loadHome(preview: boolean, lang: Lang) {
   ].filter(Boolean)
   const [own, newsCovers] = await Promise.all([api.public.media([...new Set(ids)]), covers(news)])
   const media = { ...toMap(own), ...newsCovers }
-  return { home, projects, news, breaking: inLang(breaking.results, lang)[0], menus, written, branches: branchesIn(offices, lang).map((b) => ({ ...b, pageHref: siteHref(b.pageHref, false, lang) })), media: mediaIn(media, lang) }
+  return { preview, home, projects, news, breaking: inLang(breaking.results, lang)[0], menus, written, branches: branchesIn(offices, lang), media: mediaIn(media, lang) }
 }
 
 function toProject(x: PublicItem, media: MediaMap, lang: Lang): Project {
@@ -84,6 +84,8 @@ function toProject(x: PublicItem, media: MediaMap, lang: Lang): Project {
   }
 }
 
+export const tagsOf = (e: HomeEntry, lang: Lang) => e.extra.split(lang === 'en' ? /[،,]/ : '،').map((x) => x.trim()).filter(Boolean)
+
 function toContent(d: Awaited<ReturnType<typeof loadHome>>, site: SiteInfo | null, lang: Lang): Content {
   const { home, menus, media } = d
   const en = lang === 'en'
@@ -97,7 +99,7 @@ function toContent(d: Awaited<ReturnType<typeof loadHome>>, site: SiteInfo | nul
   const src = (id: string, fallback: string) => (media[id] ? thumbnail(media[id], 1200) : '') || fallback
   return {
     ...base,
-    pages: [...(d.branches.length ? [{ id: 'branches', label: en ? 'Our branches' : 'فروعنا', hint: '', href: '#branches' }] : []), ...sitePages(d.written, false, lang)],
+    pages: [...(d.branches.length ? [{ id: 'branches', label: en ? 'Our service locations' : 'مواقع خدماتنا', hint: '', href: '#branches' }] : []), ...sitePages(d.written, false, lang)],
     nav: en && !menus.header.length ? base.nav : menuNav(menus.header, false, lang),
     footerNav: en && !menus.footer.length ? undefined : menuNav(menus.footer, false, lang),
     hero: {
@@ -126,7 +128,7 @@ function toContent(d: Awaited<ReturnType<typeof loadHome>>, site: SiteInfo | nul
     },
     services: {
       ...heads('services'),
-      items: by('services').entries.map((e) => ({ title: e.title, body: e.body, tags: e.extra.split(en ? /[،,]/ : '،').map((x) => x.trim()).filter(Boolean) })),
+      items: by('services').entries.map((e) => ({ title: e.title, body: e.body, tags: tagsOf(e, lang), href: siteHref(`#/services/${encodeURIComponent(e.id)}${d.preview ? '?preview=1' : ''}`, false, lang) })),
     },
     projects: { ...heads('projects'), items: d.projects.length ? d.projects.map((p) => toProject(p, media, lang)) : base.projects.items, more: d.projects.length ? { label: en ? 'All projects' : 'كل المشاريع', href: siteHref('#/projects', false, lang) } : undefined },
     process: { ...heads('process'), steps: by('process').entries.map((e) => ({ title: e.title, body: e.body, example: e.extra })) },
@@ -260,6 +262,9 @@ function Breaking({ x }: { x: PublicItem }) {
 export function ManagedHome({ data, site, lang }: { data: Awaited<ReturnType<typeof loadHome>>; site: SiteInfo | null; lang: Lang }) {
   const sections = visibleSections(data.home, data)
   const content = toContent(data, site, lang)
+  const order = sections.map((s) => s.id as string)
+  // Right below the services, or last when those are hidden.
+  if (data.branches.length) order.splice(order.indexOf('services') + 1 || order.length, 0, 'branches')
   // A menu link to a section that is not on the page would lead nowhere.
   const leads = (l: NavItem) => {
     const id = l.href?.replace('#', '') ?? l.id
@@ -281,18 +286,20 @@ export function ManagedHome({ data, site, lang }: { data: Awaited<ReturnType<typ
       {data.breaking ? <Breaking x={data.breaking} /> : null}
       <App
         t={{ ...content, hero, ui: { ...content.ui, headerCtaHref: reach(content.ui.headerCtaHref) }, nav: withNews(content.nav.filter(leads)), footerNav: content.footerNav?.filter(leads) }}
-        order={sections.map((s) => s.id)}
-        after={(n) => (data.branches.length ? <Branches branches={data.branches} lang={lang} n={n} logo={content.brand.logo || undefined} /> : null)}
-        extra={Object.fromEntries(
-          sections.map((s) => [
-            s.id,
-            (n: number) => (
-              <Frame s={s} n={n}>
-                {body(s, data, lang)}
-              </Frame>
-            ),
-          ]),
-        )}
+        order={order}
+        extra={{
+          ...Object.fromEntries(
+            sections.map((s) => [
+              s.id,
+              (n: number) => (
+                <Frame s={s} n={n}>
+                  {body(s, data, lang)}
+                </Frame>
+              ),
+            ]),
+          ),
+          branches: (n) => <Branches branches={data.branches} lang={lang} n={n} logo={content.brand.logo || undefined} />,
+        }}
       />
     </LangCtx>
   )

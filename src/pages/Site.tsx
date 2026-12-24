@@ -11,6 +11,7 @@ import Contact from './Contact'
 import HomePreview from './HomePreview'
 import { DocumentsList, NewsList, ProjectsList, Search } from './Lists'
 import { ItemPage } from './Item'
+import { LocationPage, ServicePage } from './Place'
 import { DemoNote, Loading, NotFound } from './shared'
 
 const nav = [{ id: 'home', label: 'الرئيسية', hint: 'مدخل الموقع', href: '/' }, ...innerPages(true, 'ar')]
@@ -68,7 +69,9 @@ export default function Site() {
   const footer = menus.data?.footer
   const here = `/${parts.map(encodeURIComponent).join('/')}`
   // Until the server knows English content, only the English homepage exists.
-  const other = site?.en && base.ui.switchLangHref ? `#/en${here}` : base.ui.switchLangHref
+  // Each side has its own list of services, so an address of one means nothing in the other.
+  const list = section === 'services'
+  const other = site?.en && base.ui.switchLangHref && !list ? `#/en${here}` : base.ui.switchLangHref && `${base.ui.switchLangHref}${list ? '#services' : ''}`
   const pages = sitePages(written.data ?? [], true, lang)
   const t = english
     ? {
@@ -77,7 +80,7 @@ export default function Site() {
         nav: navEn,
         pages,
         footerNav: footer?.length ? menuNav(footer, true, lang) : undefined,
-        ui: { ...base.ui, headerCta: 'Send a message', headerCtaHref: '#/en/contact', switchLangHref: `#${here}` },
+        ui: { ...base.ui, headerCta: 'Send a message', headerCtaHref: '#/en/contact', switchLangHref: list ? '/#services' : `#${here}` },
       }
     : { ...base, homeHref: '/', nav, pages, footerNav: footer ? menuNav(footer, true) : undefined, ui: { ...base.ui, headerCta: 'أرسل رسالة', headerCtaHref: '#/contact', switchLangHref: other } }
   const key = `${section}/${slug}/${lang}`
@@ -85,6 +88,8 @@ export default function Site() {
   let page = <NotFound key={path} />
   if (slug && (section === 'news' || section === 'posts' || section === 'projects' || section === 'pages' || section === 'documents'))
     page = <ItemPage key={key} type={section} slug={slug} preview={preview} />
+  else if (slug && section === 'services') page = <ServicePage key={key} id={slug} preview={preview} />
+  else if (slug && section === 'branches') page = <LocationPage key={key} id={slug} />
   else if (section === 'news' || section === 'posts') page = <NewsList key={section} type={section} />
   else if (section === 'projects') page = <ProjectsList />
   else if (section === 'documents') page = <DocumentsList />

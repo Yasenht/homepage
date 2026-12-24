@@ -298,7 +298,7 @@ export interface Term {
   scope: ContentType | ''
 }
 
-/** An office of the institution, shown on the homepage map. */
+/** A place where the institution serves people: a point on the homepage map with a page of its own. */
 export interface Branch {
   id: string
   name: string
@@ -312,13 +312,17 @@ export interface Branch {
   hoursEn: string
   /** Which heading of the list it stands under. */
   group: 'tripoli' | 'outside'
-  /** Exactly one branch is the main one; it is selected when the page opens. */
+  /** Exactly one is the main one; it is selected when the page opens. */
   isMain: boolean
   lat: number
   lng: number
   phones: string[]
-  /** Link to a page about the branch; empty when there is none. */
+  /** An extra link on its page; empty when there is none. */
   pageHref: string
+  /** What its page tells visitors. These three are missing until the server knows them. */
+  description?: string
+  descriptionEn?: string
+  mediaIds?: string[]
   visible: boolean
 }
 
@@ -358,6 +362,10 @@ export interface HomeEntry {
   /** Tags for services, example for process steps, link for quick links and partners. */
   extra: string
   mediaId: string
+  /** The page of a service: its explanation, photos and locations. Missing until the server knows them. */
+  details?: string
+  mediaIds?: string[]
+  branchIds?: string[]
 }
 export interface HomeSection {
   id: HomeSectionId

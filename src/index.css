@@ -964,6 +964,31 @@ html[lang='en'] .manifesto {
 .dark .acc-row.is-open .icon-circle {
   color: #03101e;
 }
+/* A service with a page of its own: the whole row leads there. */
+.acc-row.is-link {
+  position: relative;
+}
+.is-link .acc-trigger {
+  padding-block-end: 8px;
+}
+.is-link .acc-trigger::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.is-link > p {
+  margin: 0;
+  max-width: 62ch;
+  padding-block-end: clamp(20px, 2.6vw, 32px);
+  padding-inline-start: 56px;
+  color: var(--ink-2);
+  font-size: 1.0625rem;
+}
+@media (min-width: 768px) {
+  .is-link > p {
+    padding-inline-start: 88px;
+  }
+}
 .acc-panel {
   display: grid;
   grid-template-rows: 0fr;

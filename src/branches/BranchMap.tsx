@@ -62,7 +62,8 @@ export default function BranchMap({
 }: {
   branches: Branch[]
   selectedId: string
-  onSelect: (id: string) => void
+  /** Without it the markers only show places. */
+  onSelect?: (id: string) => void
   logo?: string
   /** Keeps the small markers on wide screens too. */
   small?: boolean
@@ -134,7 +135,7 @@ export default function BranchMap({
   return (
     <div className="br-stage" style={{ '--card-top': `${cardTop}px` } as CSSProperties}>
     <div className="br-map" ref={box}>
-      <canvas ref={canvas} role="img" aria-label={say('خريطة ليبيا منقّطة تبيّن مواقع الفروع', 'Dotted map of Libya showing the branches')} />
+      <canvas ref={canvas} role="img" aria-label={say('خريطة ليبيا منقّطة تبيّن مواقع خدماتنا', 'Dotted map of Libya showing our service locations')} />
       {size.w
         ? branches.map((b, i) => (
             <button
@@ -142,9 +143,10 @@ export default function BranchMap({
               type="button"
               className={`br-marker${i === index ? ' is-selected' : ''}`}
               style={{ '--x': `${places[i].x}px`, '--y': `${places[i].y}px` } as CSSProperties}
-              aria-label={b.isMain ? say(`${b.name}، الفرع الرئيسي`, `${b.name}, main branch`) : b.name}
-              aria-pressed={i === index}
-              onClick={() => onSelect(b.id)}
+              aria-label={b.isMain ? say(`${b.name}، الموقع الرئيسي`, `${b.name}, main location`) : b.name}
+              aria-pressed={onSelect && i === index}
+              disabled={!onSelect}
+              onClick={() => onSelect?.(b.id)}
             >
               <span className="br-ring" />
               <span className="br-dot" />

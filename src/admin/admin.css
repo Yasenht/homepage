@@ -2175,3 +2175,20 @@ select {
 .a-branch-map {
   --bg: var(--surface);
 }
+
+/* The page of a service, folded under its line on the homepage */
+.a-more {
+  margin-block-end: 12px;
+}
+.a-more > summary {
+  display: list-item;
+  width: fit-content;
+  padding-block: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+.a-more fieldset {
+  padding: 0;
+  border: 0;
+}

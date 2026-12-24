@@ -893,3 +893,73 @@ a.blk-file:hover {
   gap: 12px;
   margin-block-start: 32px;
 }
+
+/* Pages of a service and of a location */
+.pg-go {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block-start: 1px solid var(--line);
+}
+.pg-go li {
+  border-block-end: 1px solid var(--line);
+}
+.pg-go a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 56px;
+  padding-block: 10px;
+}
+.pg-go strong {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pg-go small {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+.pg-go svg {
+  flex: none;
+  color: var(--accent);
+}
+@media (hover: hover) {
+  .pg-go a:hover strong,
+  .pg-tel:hover {
+    color: var(--accent);
+  }
+}
+.pg-tel {
+  display: inline-block;
+  padding-block: 6px;
+}
+.pg-facts > h2 {
+  margin: 0 0 12px;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.pg-facts > .tags,
+.pg-facts > .pg-btn,
+.pg-spot + dl {
+  margin-block-start: 20px;
+}
+.pg-facts > .pg-btn {
+  width: 100%;
+}
+.pg-facts > .pg-btn + .pg-btn {
+  margin-block-start: 10px;
+}
+.pg-facts > .tags:first-child,
+.pg-facts > .pg-btn:first-child {
+  margin-block-start: 0;
+}
+.pg-body > .pg-pre {
+  margin: 0;
+  max-width: 68ch;
+  font-size: 1.0625rem;
+}
+.pg-body > .pg-pre + .pg-pre {
+  margin-block-start: 1em;
+}

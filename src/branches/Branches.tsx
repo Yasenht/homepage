@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, Clock, LoaderCircle, LocateFixed, MapPin, Smartphone } from 'lucide-react'
 import { Arrow, Eyebrow } from '../components/ui'
-import { telHref } from '../cms/branches'
-import { useSay } from '../cms/lang'
+import { directions, telHref } from '../cms/branches'
+import { innerBase, useSay } from '../cms/lang'
 import type { Branch, Lang } from '../cms/types'
 import BranchMap, { LOGO } from './BranchMap'
 import './branches.css'
@@ -23,18 +23,18 @@ function Logo({ src, size }: { src: string; size: 36 | 44 }) {
   )
 }
 
-function Card({ b, logo, dir }: { b: Branch; logo: string; dir: 'rtl' | 'ltr' }) {
+function Card({ b, logo, dir, href, announce }: { b: Branch; logo: string; dir: 'rtl' | 'ltr'; href: string; announce: boolean }) {
   const say = useSay()
   const { phones } = b
   const call = phones.map(telHref).find(Boolean)
   return (
-    <div className="br-card" aria-live="polite">
+    <div className="br-card" aria-live={announce ? 'polite' : 'off'}>
       <div className="br-card-in" key={b.id}>
         <div className="br-card-head">
           <Logo src={logo} size={44} />
           <div>
             <h3>{b.name}</h3>
-            <p>{b.isMain ? say(`الفرع الرئيسي · ${b.city}`, `Main branch · ${b.city}`) : b.city}</p>
+            <p>{b.isMain ? say(`الموقع الرئيسي · ${b.city}`, `Main location · ${b.city}`) : b.city}</p>
           </div>
         </div>
         <ul className="br-facts">
@@ -67,10 +67,9 @@ function Card({ b, logo, dir }: { b: Branch; logo: string; dir: 'rtl' | 'ltr' })
           ))}
         </ul>
         <div className="br-actions">
-          <a className="br-go" href={`https://www.google.com/maps/dir/?api=1&destination=${b.lat},${b.lng}`} {...NEW_TAB}>
-            {say('الاتجاهات', 'Directions')}
+          <a className="br-go" href={href}>
+            {say('التفاصيل والصور', 'Details and photos')}
             <Arrow dir={dir} />
-            <span className="sr-only"> ({say('يفتح في نافذة جديدة', 'opens in a new window')})</span>
           </a>
           {call ? (
             <a className="br-call" href={call}>
@@ -78,20 +77,19 @@ function Card({ b, logo, dir }: { b: Branch; logo: string; dir: 'rtl' | 'ltr' })
             </a>
           ) : null}
         </div>
-        {b.pageHref ? (
-          <a className="br-page" href={b.pageHref}>
-            {say('صفحة الفرع', 'Branch page')}
-          </a>
-        ) : null}
+        <a className="br-page" href={directions(b)} {...NEW_TAB}>
+          {say('الاتجاهات على الخريطة', 'Directions on the map')}
+          <span className="sr-only"> ({say('يفتح في نافذة جديدة', 'opens in a new window')})</span>
+        </a>
       </div>
     </div>
   )
 }
 
 const PROBLEM: Record<number, [ar: string, en: string]> = {
-  1: ['لم تسمح بالوصول إلى موقعك. فعّل إذن الموقع من إعدادات المتصفح، أو اختر الفرع من القائمة.', 'You did not allow access to your location. Allow it in your browser settings, or choose a branch from the list.'],
-  2: ['تعذّر تحديد موقعك الآن. تأكد من تشغيل خدمة الموقع ثم أعد المحاولة.', 'Your location could not be found. Check that location services are on, then try again.'],
-  3: ['استغرق تحديد موقعك وقتًا طويلًا. أعد المحاولة، أو اختر الفرع من القائمة.', 'Finding your location took too long. Try again, or choose a branch from the list.'],
+  1: ['لم تسمح بمعرفة مكانك. فعّل الإذن من إعدادات المتصفح، أو اختر الموقع من القائمة.', 'You did not share where you are. Allow it in your browser settings, or choose a location from the list.'],
+  2: ['تعذّر تحديد مكانك الآن. تأكد من تشغيل خدمة تحديد المكان ثم أعد المحاولة.', 'We could not find where you are. Check that location services are on, then try again.'],
+  3: ['استغرق تحديد مكانك وقتًا طويلًا. أعد المحاولة، أو اختر الموقع من القائمة.', 'Finding where you are took too long. Try again, or choose a location from the list.'],
 }
 
 export default function Branches({ branches, lang, n, logo = LOGO }: { branches: Branch[]; lang: Lang; n: number; logo?: string }) {
@@ -101,7 +99,11 @@ export default function Branches({ branches, lang, n, logo = LOGO }: { branches:
   const [open, setOpen] = useState(false)
   const [locating, setLocating] = useState(false)
   const [note, setNote] = useState('')
+  /** The card is read out when the map or the nearest button chose it; a row already says its own name. */
+  const [announce, setAnnounce] = useState(false)
+  const pointing = useRef<ReturnType<typeof setTimeout>>(undefined)
   const list = useRef<HTMLDivElement>(null)
+  const page = (b: Branch) => `/pages/${innerBase(lang)}/branches/${encodeURIComponent(b.id)}`
   const alive = useRef(true)
   const selected = branches.find((b) => b.id === selectedId)!
 
@@ -109,6 +111,7 @@ export default function Branches({ branches, lang, n, logo = LOGO }: { branches:
     alive.current = true
     return () => {
       alive.current = false
+      clearTimeout(pointing.current)
     }
   }, [])
 
@@ -125,14 +128,26 @@ export default function Branches({ branches, lang, n, logo = LOGO }: { branches:
   }
 
   function select(id: string) {
+    setAnnounce(true)
     setSelectedId(id)
     setNote('')
     reveal(id)
   }
 
+  /** Pointing at a row, or reaching it by keyboard, shows it on the map; pressing it opens its page. */
+  function point(id: string, wait = 0) {
+    clearTimeout(pointing.current)
+    if (id === selectedId) return
+    pointing.current = setTimeout(() => {
+      setAnnounce(false)
+      setSelectedId(id)
+      setNote('')
+    }, wait)
+  }
+
   function find() {
     if (!('geolocation' in navigator)) {
-      setNote(say('متصفحك لا يدعم تحديد الموقع. اختر الفرع من القائمة.', 'Your browser cannot find your location. Choose a branch from the list.'))
+      setNote(say('متصفحك لا يدعم تحديد مكانك. اختر الموقع من القائمة.', 'Your browser cannot find where you are. Choose a location from the list.'))
       return
     }
     setLocating(true)
@@ -146,7 +161,7 @@ export default function Branches({ branches, lang, n, logo = LOGO }: { branches:
         select(branch.id)
         setNote(
           say(
-            `أقرب فرع إليك: ${branch.name}، ${km < 1 ? 'على بعد أقل من كيلومتر' : `على بعد ${Math.round(km)} كم تقريبًا`}.`,
+            `أقرب موقع إليك: ${branch.name}، ${km < 1 ? 'على بعد أقل من كيلومتر' : `على بعد ${Math.round(km)} كم تقريبًا`}.`,
             `Nearest to you: ${branch.name}, ${km < 1 ? 'less than a kilometre away' : `about ${Math.round(km)} km away`}.`,
           ),
         )
@@ -164,17 +179,17 @@ export default function Branches({ branches, lang, n, logo = LOGO }: { branches:
     <section id="branches" className="section branches" aria-labelledby="branches-title">
       <div className="shell">
         <Eyebrow n={n} as="h2" id="branches-title">
-          {say('فروعنا', 'Our branches')}
+          {say('مواقع خدماتنا', 'Our service locations')}
         </Eyebrow>
         <div className="br-grid">
           <BranchMap branches={branches} selectedId={selectedId} onSelect={select} logo={logo}>
-            <Card b={selected} logo={logo} dir={dir} />
+            <Card b={selected} logo={logo} dir={dir} href={page(selected)} announce={announce} />
           </BranchMap>
 
           <div className="br-side">
             <p className="br-count">{countLabel(branches.length, lang)}</p>
             <button type="button" className="br-toggle" aria-expanded={open} aria-controls="branches-list" onClick={() => setOpen(!open)}>
-              {open ? say('إخفاء الفروع', 'Hide branches') : say('عرض كل الفروع', 'Show all branches')}
+              {open ? say('إخفاء القائمة', 'Hide the list') : say('عرض كل المواقع', 'Show all locations')}
               <ChevronDown size={18} strokeWidth={1.75} aria-hidden="true" />
             </button>
             <div className={`br-list${open ? ' is-open' : ''}`} id="branches-list" ref={list}>
@@ -186,12 +201,12 @@ export default function Branches({ branches, lang, n, logo = LOGO }: { branches:
                     <ul>
                       {rows.map((b) => (
                         <li key={b.id}>
-                          <button type="button" className="br-row" data-id={b.id} aria-label={b.isMain ? say(`${b.name}، الفرع الرئيسي`, `${b.name}, main branch`) : b.name} aria-pressed={b.id === selectedId} onClick={() => select(b.id)}>
+                          <a className={`br-row${b.id === selectedId ? ' is-on' : ''}`} data-id={b.id} href={page(b)} onFocus={() => point(b.id)} onPointerEnter={(e) => e.pointerType === 'mouse' && point(b.id, 90)} onPointerLeave={() => clearTimeout(pointing.current)}>
                             <Logo src={logo} size={36} />
                             <span className="br-row-text">
                               <span className="br-name">
                                 <span>{b.name}</span>
-                                {b.isMain ? <span className="br-badge">{say('الفرع الرئيسي', 'Main branch')}</span> : null}
+                                {b.isMain ? <span className="br-badge">{say('الموقع الرئيسي', 'Main location')}</span> : null}
                               </span>
                               {b.phones.length ? (
                                 <span className="br-phones" dir="ltr">
@@ -199,8 +214,10 @@ export default function Branches({ branches, lang, n, logo = LOGO }: { branches:
                                 </span>
                               ) : null}
                             </span>
-                            <span className="br-status" />
-                          </button>
+                            <span className="br-status">
+                              <Arrow dir={dir} />
+                            </span>
+                          </a>
                         </li>
                       ))}
                     </ul>
@@ -210,10 +227,10 @@ export default function Branches({ branches, lang, n, logo = LOGO }: { branches:
             </div>
             <button type="button" className="br-find" onClick={find} aria-disabled={locating}>
               {locating ? <LoaderCircle className="br-spin" size={18} strokeWidth={1.75} aria-hidden="true" /> : <LocateFixed size={18} strokeWidth={1.75} aria-hidden="true" />}
-              {locating ? say('جارٍ تحديد موقعك…', 'Finding your location…') : say('اعثر على أقرب فرع', 'Find the nearest branch')}
+              {locating ? say('جارٍ تحديد مكانك…', 'Finding where you are…') : say('اعثر على أقرب موقع', 'Find the nearest location')}
             </button>
             <p className="br-note" role="status">
-              {note || say('نستخدم موقعك فقط لإيجاد أقرب فرع إليك.', 'We use your location only to find the branch nearest to you.')}
+              {note || say('نستخدم مكانك فقط لإيجاد أقرب موقع إليك.', 'We use where you are only to find the location nearest to you.')}
             </p>
           </div>
         </div>

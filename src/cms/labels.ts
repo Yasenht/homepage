@@ -108,7 +108,7 @@ export const MODULE: Record<Module, string> = {
   media: 'مكتبة الوسائط',
   messages: 'الرسائل والشكاوى',
   taxonomies: 'التصنيفات',
-  branches: 'الفروع',
+  branches: 'مواقع الخدمات',
   users: 'المستخدمون',
   roles: 'الأدوار',
   settings: 'الإعدادات',

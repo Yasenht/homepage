@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, Eye, Plus, Trash2 } from 'lucide-react'
 import { api } from '../../cms/api'
+import { knowsPages } from '../../cms/branches'
 import { englishHome, isBlankHome } from '../../cms/english'
 import { fmtAgo, safeHref, uid } from '../../cms/format'
 import { toApiError, useQuery } from '../../cms/hooks'
 import { HOME_SECTION } from '../../cms/labels'
-import type { ContentItem, HomeConfig, HomeEntry, HomeSection, HomeSectionId, HomeState, Lang } from '../../cms/types'
+import type { Branch, ContentItem, HomeConfig, HomeEntry, HomeSection, HomeSectionId, HomeState, Lang } from '../../cms/types'
 import { useAdmin } from '../ctx'
 import { LangTabs, NoEnglishYet } from '../English'
 import { GalleryField, MediaField } from '../Media'
@@ -115,7 +116,36 @@ function Source({ s, lang, set, titles, disabled }: { s: HomeSection; lang: Lang
   )
 }
 
-function Entries({ s, set }: { s: HomeSection; set: (x: Partial<HomeSection>) => void }) {
+/** What the page of a service adds to its line on the homepage. */
+function ServicePageFields({ e, en, branches, edit }: { e: HomeEntry; en: boolean; branches: Branch[]; edit: (x: Partial<HomeEntry>) => void }) {
+  const chosen = e.branchIds ?? []
+  return (
+    <details className="a-more">
+      <summary>صفحة الخدمة: الشرح والصور والمواقع</summary>
+      <AreaField label="الشرح الكامل" rows={6} value={e.details ?? ''} onChange={(details) => edit({ details })} hint="يظهر في صفحة الخدمة تحت الوصف. سطر فارغ يبدأ فقرة جديدة." />
+      <GalleryField label="صور الخدمة" value={e.mediaIds ?? []} onChange={(mediaIds) => edit({ mediaIds })} />
+      {en ? <p className="a-field-hint">اختر الصور والمواقع هنا أيضًا، فالصفحة الإنجليزية تُحفظ وحدها.</p> : null}
+      {branches.length ? (
+        <fieldset className="a-checks">
+          <legend>أين تُقدَّم</legend>
+          {branches.map((b) => (
+            <label key={b.id}>
+              <input type="checkbox" checked={chosen.includes(b.id)} onChange={(x) => edit({ branchIds: x.target.checked ? [...chosen, b.id] : chosen.filter((y) => y !== b.id) })} />
+              {b.name}
+              {b.visible ? null : <Badge>مخفي</Badge>}
+            </label>
+          ))}
+        </fieldset>
+      ) : (
+        <p className="a-field-hint">أضف «مواقع الخدمات» أولًا لتحدد هنا أين تُقدَّم هذه الخدمة.</p>
+      )}
+    </details>
+  )
+}
+
+const NO_PAGE = { details: '', mediaIds: [], branchIds: [] }
+
+function Entries({ s, en, pages, branches, set }: { s: HomeSection; en: boolean; pages: boolean; branches: Branch[]; set: (x: Partial<HomeSection>) => void }) {
   const c = ENTRY[s.id]
   if (!c) return null
   const edit = (i: number, x: Partial<HomeEntry>) => set({ entries: s.entries.map((e, k) => (k === i ? { ...e, ...x } : e)) })
@@ -141,15 +171,18 @@ function Entries({ s, set }: { s: HomeSection; set: (x: Partial<HomeSection>) =>
               error={link && e.extra && !safeHref(e.extra) ? 'يبدأ الرابط بـ https أو / أو #.' : undefined}
             />
           ) : null}
+          {pages && s.id === 'services' ? <ServicePageFields e={e} en={en} branches={branches} edit={(x) => edit(i, x)} /> : null}
           {c.media ? <MediaField label="الشعار" value={e.mediaId} onChange={(mediaId) => edit(i, { mediaId })} /> : null}
         </div>
       ))}
-      <Btn small icon={Plus} onClick={() => set({ entries: [...s.entries, { id: uid(), title: '', body: '', extra: '', mediaId: '' }] })}>
+      <Btn small icon={Plus} onClick={() => set({ entries: [...s.entries, { id: uid(), title: '', body: '', extra: '', mediaId: '', ...(pages ? NO_PAGE : {}) }] })}>
         {c.add}
       </Btn>
     </>
   )
 }
+
+const withKeys = (h: HomeConfig, pages: boolean): HomeConfig => (pages ? { ...h, sections: h.sections.map((s) => ({ ...s, entries: s.entries.map((e) => ({ ...e, ...NO_PAGE })) })) } : h)
 
 function emptyNote(s: HomeSection) {
   if (s.id === 'projects' || s.id === 'news') return s.mode === 'manual' && !s.itemIds.length
@@ -179,12 +212,15 @@ interface Side {
 
 function Loader(side: Side) {
   const { data, error, reload } = useQuery(async () => {
-    const [state, news, projects] = await Promise.all([
+    const [state, arabic, branches, news, projects] = await Promise.all([
       api.home.get(side.lang),
+      side.lang === 'en' ? api.home.get('ar').catch(() => null) : null,
+      api.public.branches().catch(() => []),
       api.content.list('news', { limit: 100 }).catch(() => ({ results: [] as ContentItem[] })),
       api.content.list('projects', { limit: 100 }).catch(() => ({ results: [] as ContentItem[] })),
     ])
-    return { state, titles: new Map([...news.results, ...projects.results].map((x) => [x.id, x])) }
+    // The English side may still be empty; the Arabic one always has entries to tell by.
+    return { state, branches, pages: knowsPages((arabic ?? state).draft.sections.flatMap((s) => s.entries)), titles: new Map([...news.results, ...projects.results].map((x) => [x.id, x])) }
   }, 'home')
   if (error || !data)
     return (
@@ -194,15 +230,15 @@ function Loader(side: Side) {
         {!error ? <Skeleton rows={8} /> : side.lang === 'en' && error.status === 404 ? <NoEnglishYet /> : <Failed error={error} retry={reload} />}
       </>
     )
-  return <Manager key={data.state.version} first={data.state} titles={data.titles} reload={reload} {...side} />
+  return <Manager key={data.state.version} first={data.state} titles={data.titles} branches={data.branches} pages={data.pages} reload={reload} {...side} />
 }
 
-function Manager({ first, titles, reload, lang, tabs, unsaved, toEnglish }: { first: HomeState; titles: Map<string, ContentItem>; reload: () => void } & Side) {
+function Manager({ first, titles, branches, pages, reload, lang, tabs, unsaved, toEnglish }: { first: HomeState; titles: Map<string, ContentItem>; branches: Branch[]; pages: boolean; reload: () => void } & Side) {
   const en = lang === 'en'
   const { can, nameOf, toast, ask, english } = useAdmin()
   const [state, setState] = useState(first)
   // The first time, staff start from the text visitors already read on the English page.
-  const [start] = useState(() => (en && isBlankHome(first.draft) ? englishHome() : first.draft))
+  const [start] = useState(() => (en && isBlankHome(first.draft) ? withKeys(englishHome(), pages) : first.draft))
   const [d, setD] = useState(start)
   const [open, setOpen] = useState<string>()
   const [preview, setPreview] = useState(false)
@@ -350,10 +386,10 @@ function Manager({ first, titles, reload, lang, tabs, unsaved, toEnglish }: { fi
                       <GalleryField
                         label="الصور"
                         value={s.entries.map((e) => e.mediaId)}
-                        onChange={(ids) => section(s.id, { entries: ids.map((mediaId) => s.entries.find((e) => e.mediaId === mediaId) ?? { id: uid(), title: '', body: '', extra: '', mediaId }) })}
+                        onChange={(ids) => section(s.id, { entries: ids.map((mediaId) => s.entries.find((e) => e.mediaId === mediaId) ?? { id: uid(), title: '', body: '', extra: '', mediaId, ...(pages ? NO_PAGE : {}) }) })}
                       />
                     ) : (
-                      <Entries s={s} set={(x) => section(s.id, x)} />
+                      <Entries s={s} en={en} pages={pages} branches={branches} set={(x) => section(s.id, x)} />
                     )}
                   </div>
                 ) : null}
