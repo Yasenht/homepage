@@ -1,11 +1,11 @@
 /** What the dashboard settings change on the public site: names, icon, search tags, contact lines and the maintenance screen. */
 import { createContext, useContext, useEffect, useState } from 'react'
 import ar from '../content/ar'
-import type { Content } from '../content/types'
+import type { Content, NavItem } from '../content/types'
 import { api } from './api'
 import { safeHref, thumbnail } from './format'
 import { IS_DEMO } from './http'
-import type { PublicSettings } from './types'
+import type { MenuLink, PublicSettings } from './types'
 
 export interface SiteInfo extends PublicSettings {
   logo: string
@@ -78,6 +78,16 @@ export function useHead({ title, description, noindex = false }: Head) {
     setRobots(IS_DEMO || noindex || site?.indexing === false)
   }, [site, title, description, noindex])
 }
+
+/** Staff write one address for both places: `#about` is a section of the homepage, `#/news` an inner page. */
+export function siteHref(href: string, inner = false) {
+  const v = safeHref(href)
+  if (v.startsWith('#/')) return inner ? v : `/pages/${v}`
+  return inner && v.startsWith('#') ? `/${v}` : v
+}
+
+export const menuNav = (links: MenuLink[], inner = false): NavItem[] =>
+  links.filter((l) => l.visible).map((l) => ({ id: l.id, label: l.label, hint: l.hint, href: siteHref(l.href, inner) }))
 
 export const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, '')}`
 

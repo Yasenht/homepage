@@ -57,13 +57,11 @@ export default function Footer({ t, inert }: { t: Content; inert?: boolean }) {
           <nav className="footer-col" aria-labelledby="footer-page">
             <h2 id="footer-page">{c.pageCol}</h2>
             <ul>
-              {t.nav
-                .filter((n) => n.id !== 'contact')
-                .map((n) => (
-                  <li key={n.id}>
-                    <a href={n.href ?? `#${n.id}`}>{n.label}</a>
-                  </li>
-                ))}
+              {(t.footerNav ?? t.nav.filter((n) => n.id !== 'contact')).map((n) => (
+                <li key={n.id}>
+                  <a href={n.href ?? `#${n.id}`}>{n.label}</a>
+                </li>
+              ))}
             </ul>
           </nav>
 

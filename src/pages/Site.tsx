@@ -3,8 +3,9 @@ import Footer from '../components/Footer'
 import Header from '../components/Header'
 import Menu from '../components/Menu'
 import ar from '../content/ar'
-import { useRoute } from '../cms/hooks'
-import { Closed, setIcon, SiteCtx, siteContent, useSiteLoad } from '../cms/site'
+import { api } from '../cms/api'
+import { useQuery, useRoute } from '../cms/hooks'
+import { Closed, menuNav, setIcon, SiteCtx, siteContent, useSiteLoad } from '../cms/site'
 import Contact from './Contact'
 import HomePreview from './HomePreview'
 import { DocumentsList, NewsList, ProjectsList, Search } from './Lists'
@@ -14,6 +15,7 @@ import { DemoNote, Loading, NotFound } from './shared'
 const nav = [
   { id: 'home', label: 'الرئيسية', hint: 'مدخل الموقع', href: '/' },
   { id: 'news', label: 'الأخبار', hint: 'من الميدان والمكاتب', href: '#/news' },
+  { id: 'posts', label: 'المنشورات', hint: 'إعلانات الإدارات والمكاتب', href: '#/posts' },
   { id: 'projects', label: 'المشاريع', hint: 'حفر وصيانة في المدن', href: '#/projects' },
   { id: 'documents', label: 'القرارات والوثائق', hint: 'قرارات وعطاءات ونماذج', href: '#/documents' },
   { id: 'search', label: 'البحث', hint: 'في كل المحتوى المنشور', href: '#/search' },
@@ -37,6 +39,7 @@ export default function Site() {
 
   const [section = 'news', slug] = parts
   const site = useSiteLoad()
+  const menus = useQuery(api.public.menus, 'menus')
   useEffect(() => setIcon(site?.favicon ?? ''), [site])
   if (site === undefined)
     return (
@@ -58,7 +61,7 @@ export default function Site() {
         <HomePreview />
       </SiteCtx>
     )
-  const t = { ...base, homeHref: '/', nav, ui: { ...base.ui, headerCta: 'أرسل رسالة', headerCtaHref: '#/contact' } }
+  const t = { ...base, homeHref: '/', nav, footerNav: menus.data ? menuNav(menus.data.footer, true) : undefined, ui: { ...base.ui, headerCta: 'أرسل رسالة', headerCtaHref: '#/contact' } }
   const key = `${section}/${slug}`
 
   let page = <NotFound key={path} />

@@ -3,11 +3,12 @@ import App from '../App'
 import { Accented, Eyebrow } from '../components/ui'
 import { api } from '../cms/api'
 import { Picture, type MediaMap } from '../cms/Blocks'
-import { fmtDate, safeHref, thumbnail } from '../cms/format'
+import { fmtDate, thumbnail } from '../cms/format'
 import { useQuery, useRoute } from '../cms/hooks'
-import { siteContent, useHead, useSite, type SiteInfo } from '../cms/site'
+import { HOME_SECTION } from '../cms/labels'
+import { menuNav, siteContent, siteHref, useHead, useSite, type SiteInfo } from '../cms/site'
 import type { HomeConfig, HomeSection, PublicItem } from '../cms/types'
-import type { Content, Project } from '../content/types'
+import type { Content, NavItem, Project } from '../content/types'
 import { NewsRow } from './Lists'
 import { covers, Loading, PageProblem, toMap } from './shared'
 
@@ -18,15 +19,16 @@ async function itemsFor(s: HomeSection | undefined, type: 'news' | 'projects') {
   return (await api.public.list(type, q)).results
 }
 
-async function load(preview: boolean) {
+const BUILT_IN = ['about', 'services', 'projects', 'process']
+
+export async function loadHome(preview: boolean) {
+  // Started together: visitors wait for all of them.
+  const rest = Promise.all([api.public.list('news', { breaking: true, limit: 1 }), api.public.menus()])
+  rest.catch(() => {})
   const home = await api.public.home(preview)
+  if (!BUILT_IN.every((id) => home.sections.some((s) => s.id === id))) throw new Error('Incomplete homepage')
   const by = (id: string) => home.sections.find((s) => s.id === id)
-  const [projects, news, breaking, menus] = await Promise.all([
-    itemsFor(by('projects'), 'projects'),
-    itemsFor(by('news'), 'news'),
-    api.public.list('news', { breaking: true, limit: 1 }),
-    api.public.menus(),
-  ])
+  const [projects, news, [breaking, menus]] = await Promise.all([itemsFor(by('projects'), 'projects'), itemsFor(by('news'), 'news'), rest])
   const ids = [
     home.hero.workerId,
     home.hero.waterId,
@@ -34,7 +36,8 @@ async function load(preview: boolean) {
     ...home.sections.flatMap((s) => s.entries.map((e) => e.mediaId)),
     ...projects.flatMap((p) => p.fields.blocks.flatMap((b) => (b.type === 'gallery' ? b.mediaIds : []))),
   ].filter(Boolean)
-  const media = { ...toMap(await api.public.media([...new Set(ids)])), ...(await covers(news)) }
+  const [own, newsCovers] = await Promise.all([api.public.media([...new Set(ids)]), covers(news)])
+  const media = { ...toMap(own), ...newsCovers }
   return { home, projects, news, breaking: breaking.results[0], menus, media }
 }
 
@@ -59,7 +62,7 @@ function toProject(x: PublicItem, media: MediaMap): Project {
   }
 }
 
-function toContent(d: Awaited<ReturnType<typeof load>>, site: SiteInfo | null): Content {
+function toContent(d: Awaited<ReturnType<typeof loadHome>>, site: SiteInfo | null): Content {
   const { home, menus, media } = d
   const base = siteContent(site)
   const h = home.hero
@@ -71,14 +74,15 @@ function toContent(d: Awaited<ReturnType<typeof load>>, site: SiteInfo | null): 
   const src = (id: string, fallback: string) => (media[id] ? thumbnail(media[id], 1200) : '') || fallback
   return {
     ...base,
-    nav: menus.header.filter((l) => l.visible).map((l) => ({ id: l.id, label: l.label, hint: l.hint, href: safeHref(l.href) })),
+    nav: menuNav(menus.header),
+    footerNav: menuNav(menus.footer),
     hero: {
       ...base.hero,
       ...h,
       primary: h.primaryLabel,
       secondary: h.secondaryLabel,
-      primaryHref: safeHref(h.primaryHref),
-      secondaryHref: safeHref(h.secondaryHref),
+      primaryHref: siteHref(h.primaryHref),
+      secondaryHref: siteHref(h.secondaryHref),
       photoSrcs: {
         worker: src(h.workerId, '/images/worker.jpg'),
         water: src(h.waterId, '/images/water-pipe.jpg'),
@@ -100,7 +104,7 @@ function toContent(d: Awaited<ReturnType<typeof load>>, site: SiteInfo | null): 
       ...heads('services'),
       items: by('services').entries.map((e) => ({ title: e.title, body: e.body, tags: e.extra.split('،').map((x) => x.trim()).filter(Boolean) })),
     },
-    projects: { ...heads('projects'), items: d.projects.map((p) => toProject(p, media)) },
+    projects: { ...heads('projects'), items: d.projects.length ? d.projects.map((p) => toProject(p, media)) : base.projects.items },
     process: { ...heads('process'), steps: by('process').entries.map((e) => ({ title: e.title, body: e.body, example: e.extra })) },
   }
 }
@@ -111,9 +115,9 @@ function Frame({ s, n, children }: { s: HomeSection; n: number; children: ReactN
       <div className="shell">
         <div className="section-head">
           <div>
-            <Eyebrow n={n}>{s.label}</Eyebrow>
+            <Eyebrow n={n}>{s.label || HOME_SECTION[s.id]}</Eyebrow>
             <h2 id={`${s.id}-title`} className="h2">
-              <Accented before={s.titleBefore} accent={s.titleAccent} after={s.titleAfter} />
+              {s.titleBefore || s.titleAccent || s.titleAfter ? <Accented before={s.titleBefore} accent={s.titleAccent} after={s.titleAfter} /> : s.label || HOME_SECTION[s.id]}
             </h2>
           </div>
           {s.intro ? <p className="section-intro">{s.intro}</p> : null}
@@ -124,23 +128,28 @@ function Frame({ s, n, children }: { s: HomeSection; n: number; children: ReactN
   )
 }
 
-function body(s: HomeSection, d: Awaited<ReturnType<typeof load>>): ReactNode {
+function body(s: HomeSection, d: Awaited<ReturnType<typeof loadHome>>): ReactNode {
   const { media, news } = d
   switch (s.id) {
     case 'news':
       return news.length ? (
-        <div className="pg-rows">
-          {news.map((x) => (
-            <NewsRow key={x.id} x={x} media={media} />
-          ))}
-        </div>
+        <>
+          <div className="pg-rows">
+            {news.map((x) => (
+              <NewsRow key={x.id} x={x} media={media} />
+            ))}
+          </div>
+          <a className="pg-btn pg-more" href="/pages/#/news">
+            كل الأخبار
+          </a>
+        </>
       ) : null
     case 'quicklinks':
       return s.entries.length ? (
         <ul className="pg-links">
           {s.entries.map((e) => (
             <li key={e.id}>
-              <a href={safeHref(e.extra) || undefined}>
+              <a href={siteHref(e.extra) || undefined}>
                 <strong>{e.title}</strong>
                 <span>{e.body}</span>
               </a>
@@ -177,7 +186,7 @@ function body(s: HomeSection, d: Awaited<ReturnType<typeof load>>): ReactNode {
         <ul className="pg-partners">
           {s.entries.map((e) => (
             <li key={e.id}>
-              <a href={safeHref(e.extra) || undefined}>{media[e.mediaId] ? <Picture media={media[e.mediaId]} /> : e.title}</a>
+              <a href={siteHref(e.extra) || undefined}>{media[e.mediaId] ? <Picture media={media[e.mediaId]} /> : e.title}</a>
             </li>
           ))}
         </ul>
@@ -188,11 +197,12 @@ function body(s: HomeSection, d: Awaited<ReturnType<typeof load>>): ReactNode {
 }
 
 /** Sections with nothing to show are left out, so visitors never meet an empty heading. */
-function visibleSections(home: HomeConfig, d: Awaited<ReturnType<typeof load>>) {
+function visibleSections(home: HomeConfig, d: Awaited<ReturnType<typeof loadHome>>) {
   return home.sections.filter((s) => {
     if (!s.visible) return false
-    if (s.id === 'projects') return d.projects.length > 0
-    if (['about', 'services', 'process'].includes(s.id)) return s.entries.length > 0
+    // Until the first project is published, the ones written into the page stay.
+    if (s.id === 'projects') return d.projects.length > 0 || s.mode === 'auto'
+    if (BUILT_IN.includes(s.id)) return s.entries.length > 0
     return body(s, d) !== null
   })
 }
@@ -202,17 +212,17 @@ function HomeHead({ live }: { live: boolean }) {
   return null
 }
 
-export default function HomePreview() {
-  const { query } = useRoute()
-  const site = useSite()
-  const live = query.get('live') === '1'
-  const { data, error, reload } = useQuery(() => load(!live), String(live))
-  if (error) return <PageProblem error={error} retry={reload} />
-  if (!data) return <Loading />
+/** The homepage as the dashboard describes it. */
+export function ManagedHome({ data, site }: { data: Awaited<ReturnType<typeof loadHome>>; site: SiteInfo | null }) {
   const sections = visibleSections(data.home, data)
+  const content = toContent(data, site)
+  // A menu link to a section that is not on the page would lead nowhere.
+  const leads = (l: NavItem) => {
+    const id = l.href?.replace('#', '') ?? ''
+    return !(l.href?.startsWith('#') && id in HOME_SECTION) || sections.some((x) => x.id === id)
+  }
   return (
     <>
-      <HomeHead live={live} />
       {data.breaking ? (
         <p className="pg-breaking">
           <strong>عاجل</strong>
@@ -221,7 +231,7 @@ export default function HomePreview() {
         </p>
       ) : null}
       <App
-        t={toContent(data, site)}
+        t={{ ...content, nav: content.nav.filter(leads), footerNav: content.footerNav?.filter(leads) }}
         order={sections.map((s) => s.id)}
         extra={Object.fromEntries(
           sections.map((s) => [
@@ -234,6 +244,21 @@ export default function HomePreview() {
           ]),
         )}
       />
+    </>
+  )
+}
+
+export default function HomePreview() {
+  const { query } = useRoute()
+  const site = useSite()
+  const live = query.get('live') === '1'
+  const { data, error, reload } = useQuery(() => loadHome(!live), String(live))
+  if (error) return <PageProblem error={error} retry={reload} />
+  if (!data) return <Loading />
+  return (
+    <>
+      <HomeHead live={live} />
+      <ManagedHome data={data} site={site} />
     </>
   )
 }

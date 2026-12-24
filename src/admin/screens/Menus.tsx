@@ -54,7 +54,7 @@ export function Menus() {
   }
   return (
     <>
-      <Head title="القوائم" lead="التغيير هنا يظهر على الموقع فور الحفظ.">
+      <Head title="القوائم" lead="التغيير هنا يظهر على الموقع فور الحفظ. لأقسام الصفحة الرئيسية اكتب ‎#about، وللصفحات الداخلية ‎#/news أو ‎#/posts أو ‎#/projects أو ‎#/documents أو ‎#/contact.">
         {draft ? <Btn onClick={() => setDraft(undefined)}>تراجع</Btn> : null}
         {can('menus', 'edit') ? (
           <Btn tone="main" busy={busy} disabled={!draft || bad} onClick={save}>
@@ -63,8 +63,8 @@ export function Menus() {
         ) : null}
       </Head>
       <fieldset disabled={!can('menus', 'edit')} className="a-plain">
-        <Links title="قائمة الرأس" hint links={m.header} set={(header) => setDraft({ ...m, header })} />
-        <Links title="روابط التذييل" links={m.footer} set={(footer) => setDraft({ ...m, footer })} />
+        <Links title="قائمة الصفحة الرئيسية" hint links={m.header} set={(header) => setDraft({ ...m, header })} />
+        <Links title="روابط التذييل في كل الصفحات" links={m.footer} set={(footer) => setDraft({ ...m, footer })} />
       </fieldset>
     </>
   )
