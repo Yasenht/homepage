@@ -17,10 +17,13 @@ export default function App({
   t,
   order = DEFAULT_ORDER,
   extra = {},
+  after,
 }: {
   t: Content
   order?: string[]
   extra?: Record<string, (n: number) => ReactNode>
+  /** A last section below the ordered ones. */
+  after?: (n: number) => ReactNode
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const closeMenu = useCallback(() => setMenuOpen(false), [])
@@ -38,6 +41,7 @@ export default function App({
           const Section = SECTIONS[id as keyof typeof SECTIONS]
           return <Fragment key={id}>{Section ? <Section t={t} n={i + 1} /> : extra[id]?.(i + 1)}</Fragment>
         })}
+        {after?.(order.length + 1)}
       </main>
       <Footer t={t} inert={menuOpen} />
     </>

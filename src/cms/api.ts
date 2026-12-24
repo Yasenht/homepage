@@ -1,6 +1,7 @@
 import { httpTransport, IS_DEMO, type Method, type Query } from './http'
 import type {
   Activity,
+  Branch,
   ContentAction,
   ContentItem,
   ContentType,
@@ -50,6 +51,9 @@ export type LoginResult = { twoFactor: true; challenge: string; firstLogin: bool
 export type VerifyResult = Session | { setup: string }
 /** The only time the server shows this password. */
 export type NewAccount = { user: User; temporaryPassword: string }
+
+/** Without an id it is a new branch. */
+export type BranchInput = Omit<Branch, 'id'> & { id?: string }
 
 export const api = {
   auth: {
@@ -120,6 +124,12 @@ export const api = {
       t.id ? patch<Term>(`/admin/taxonomies/${t.id}`, t) : post<Term>('/admin/taxonomies', t),
     remove: (id: string) => del<null>(`/admin/taxonomies/${id}`),
   },
+  branches: {
+    list: () => get<Branch[]>('/admin/branches'),
+    save: ({ id, ...b }: BranchInput) => (id ? patch<Branch>(`/admin/branches/${id}`, b) : post<Branch>('/admin/branches', b)),
+    order: (ids: string[]) => put<Branch[]>('/admin/branches/order', { ids }),
+    remove: (id: string) => del<null>(`/admin/branches/${id}`),
+  },
   users: {
     list: () => get<User[]>('/admin/users'),
     /** Names only; every signed-in member of staff may read it. */
@@ -151,6 +161,7 @@ export const api = {
     menus: (lang: Lang = 'ar') => get<Menus>(of('/public/menus', lang)),
     settings: () => get<PublicSettings>('/public/settings'),
     terms: () => get<Term[]>('/public/taxonomies'),
+    branches: () => get<Branch[]>('/public/branches'),
     media: (ids: string[]) => (ids.length ? get<Media[]>('/public/media', { ids: ids.join(',') }) : Promise.resolve([])),
     list: (type: ContentType, q: Query = {}) => get<Page<PublicItem>>(`/public/content/${type}`, q),
     get: (type: ContentType, slug: string, preview = false) =>
