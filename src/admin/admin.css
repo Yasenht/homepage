@@ -2011,11 +2011,16 @@ select {
 }
 .a-login-brand {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 16px;
+  min-height: 200px;
   padding: 24px;
-  background: var(--navy);
-  color: var(--on-navy);
+  /* The photo fades into the navy that carries the name, and the navy stands alone until it loads. */
+  background:
+    linear-gradient(to top, rgb(6 43 87 / 0.96), rgb(6 43 87 / 0.82) 45%, rgb(6 43 87 / 0.15)),
+    url('./login-well.webp') 50% 38% / cover no-repeat,
+    #062b57;
+  color: #fff;
 }
 .a-login-brand img {
   padding: 8px;
@@ -2106,6 +2111,17 @@ select {
     align-items: flex-start;
     justify-content: flex-end;
     padding: 56px;
+    background:
+      linear-gradient(
+        to top,
+        rgb(6 43 87),
+        rgb(6 43 87 / 0.96) 22%,
+        rgb(6 43 87 / 0.62) 46%,
+        rgb(6 43 87 / 0.18) 72%,
+        rgb(6 43 87 / 0.28)
+      ),
+      url('./login-well.webp') 58% 40% / cover no-repeat,
+      #062b57;
     font-size: 1.75rem;
     line-height: 1.5;
   }
