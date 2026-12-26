@@ -1,68 +1,153 @@
-import { useState } from 'react'
-import { Plus } from 'lucide-react'
+import { useId, useState } from 'react'
+import { ChevronDown, Plus } from 'lucide-react'
 import { api } from '../../cms/api'
 import { setQuery, toApiError, useQuery, useRoute } from '../../cms/hooks'
 import { ACTION, MODULE, SCOPE } from '../../cms/labels'
 import { MODULE_ACTIONS, SCOPED } from '../../cms/permissions'
 import type { Action, Grants, Module, Role, Scope } from '../../cms/types'
 import { useAdmin } from '../ctx'
-import { Btn, Failed, FilterSelect, Head, Panel, Skeleton, TextField } from '../ui'
+import { Badge, Btn, Failed, FilterSelect, Head, Panel, Skeleton, TextField, Toggle } from '../ui'
 
-const MODULES = Object.keys(MODULE) as Module[]
-const ACTIONS = Object.keys(ACTION) as Action[]
+const GROUPS: [string, Module[]][] = [
+  ['المحتوى', ['news', 'posts', 'projects', 'pages', 'documents']],
+  ['الموقع', ['home', 'menus', 'media', 'taxonomies', 'branches']],
+  ['التواصل والنظام', ['messages', 'users', 'roles', 'settings', 'activity']],
+]
 
-function Matrix({ grants, set, disabled }: { grants: Grants; set: (g: Grants) => void; disabled: boolean }) {
-  const change = (m: Module, a: Action, v: string) => {
-    const row = { ...grants[m] }
-    if (v) row[a] = v as Scope
-    else delete row[a]
-    // Every other action is useless without being able to see the module.
-    if (v && a !== 'view' && !row.view) row.view = v as Scope
-    set({ ...grants, [m]: a === 'view' && !v ? {} : row })
-  }
+const READ: Action[] = ['view', 'export']
+const WRITE: Action[] = [...READ, 'create', 'edit', 'delete', 'restore']
+const LEVELS: { name: string; hint: string; actions: Action[] }[] = [
+  { name: 'لا وصول', hint: 'القسم لا يظهر له', actions: [] },
+  { name: 'اطلاع', hint: 'يعرض ويصدّر فقط', actions: READ },
+  { name: 'كتابة', hint: 'ينشئ ويعدّل ويحذف', actions: WRITE },
+  { name: 'كتابة ونشر', hint: 'يراجع ويعتمد وينشر أيضًا', actions: Object.keys(ACTION) as Action[] },
+]
+const WIDTH: Scope[] = ['own', 'department', 'all']
+const SCOPE_OPTIONS = WIDTH.map((k): [Scope, string] => [k, SCOPE[k]])
+
+/** The levels that differ for this module, each with the actions it grants there. */
+const levelsOf = (m: Module) =>
+  LEVELS.map((l) => ({ ...l, actions: l.actions.filter((a) => MODULE_ACTIONS[m].includes(a)) })).filter((l, i, all) => !i || l.actions.length > all[i - 1].actions.length)
+
+/** Exporting is left out of the comparison, so an editor who cannot export still reads as «كتابة». */
+const same = (a: Action[], b: Action[]) => {
+  const key = (x: Action[]) => x.filter((k) => k !== 'export').sort().join()
+  return key(a) === key(b) && !a.length === !b.length
+}
+
+/** One choice out of a few, as native radios drawn as a segmented control. */
+function Segments<T extends string>({ label, value, options, onChange, disabled }: { label: string; value: T | null; options: [T, string][]; onChange: (v: T) => void; disabled: boolean }) {
+  const name = useId()
   return (
-    <div className="a-tablewrap" tabIndex={0} role="region" aria-label="جدول الصلاحيات">
-      <table className="a-matrix">
-        <thead>
-          <tr>
-            <th scope="col">القسم</th>
-            {ACTIONS.map((a) => (
-              <th key={a} scope="col">
-                {ACTION[a]}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {MODULES.map((m) => (
-            <tr key={m}>
-              <th scope="row">{MODULE[m]}</th>
-              {ACTIONS.map((a) => {
-                if (!MODULE_ACTIONS[m].includes(a)) return <td key={a} className="is-none" />
-                const v = grants[m]?.[a] ?? ''
-                const label = `${ACTION[a]} في ${MODULE[m]}`
-                return (
-                  <td key={a}>
-                    {SCOPED.includes(m) ? (
-                      <select aria-label={label} disabled={disabled} className={v ? 'is-on' : ''} value={v} onChange={(e) => change(m, a, e.target.value)}>
-                        <option value="">لا</option>
-                        {Object.entries(SCOPE).map(([k, l]) => (
-                          <option key={k} value={k}>
-                            {l}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input type="checkbox" aria-label={label} disabled={disabled} checked={!!v} onChange={(e) => change(m, a, e.target.checked ? 'all' : '')} />
-                    )}
-                  </td>
-                )
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="a-seg" role="radiogroup" aria-label={label}>
+      {options.map(([v, text], i) => (
+        <label key={v} className={i ? '' : 'is-off'}>
+          <input type="radio" name={name} checked={v === value} disabled={disabled} onChange={() => onChange(v)} />
+          <span>{text}</span>
+        </label>
+      ))}
     </div>
+  )
+}
+
+function ModuleRow({ m, row, set, disabled }: { m: Module; row: Partial<Record<Action, Scope>>; set: (row: Partial<Record<Action, Scope>>) => void; disabled: boolean }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  const scoped = SCOPED.includes(m)
+  const actions = MODULE_ACTIONS[m]
+  const granted = actions.filter((a) => row[a])
+  const levels = levelsOf(m)
+  const level = levels.find((l) => same(l.actions, granted))
+  const scopes = WIDTH.filter((s) => granted.some((a) => row[a] === s))
+  const fill = (list: Action[], s: Scope) => set(Object.fromEntries(list.map((a) => [a, s])))
+  const change = (a: Action, v: Scope | '') => {
+    const next = { ...row }
+    if (v) next[a] = v
+    else delete next[a]
+    // Every other action is useless without being able to see the module.
+    if (v && a !== 'view' && !next.view) next.view = v
+    set(a === 'view' && !v ? {} : next)
+  }
+  const note = !level ? granted.map((a) => ACTION[a]).join('، ') : granted.length && actions.includes('export') && !row.export ? 'بلا تصدير' : ''
+  return (
+    <div className="a-perm">
+      <h3 id={`${id}-t`}>{MODULE[m]}</h3>
+      <div className="a-perm-level">
+        <Segments
+          label={`مستوى الوصول إلى ${MODULE[m]}`}
+          value={level?.name ?? null}
+          options={levels.map((l) => [l.name, l.name])}
+          disabled={disabled}
+          // A new level never reaches further than the narrowest scope already given.
+          onChange={(name) => fill(levels.find((l) => l.name === name)!.actions, scoped ? (scopes[0] ?? 'own') : 'all')}
+        />
+        {note ? (
+          <p>
+            {level ? null : <Badge tone="info">مخصص</Badge>} {note}
+          </p>
+        ) : null}
+      </div>
+      {scoped && granted.length ? (
+        <label className="a-filter a-perm-scope">
+          <span className="sr-only">على أي محتوى في {MODULE[m]}</span>
+          <select value={scopes.length > 1 ? '' : scopes[0]} disabled={disabled} onChange={(e) => fill(granted, e.target.value as Scope)}>
+            {scopes.length > 1 ? (
+              <option value="" disabled>
+                نطاق مختلط
+              </option>
+            ) : null}
+            {SCOPE_OPTIONS.map(([k, l]) => (
+              <option key={k} value={k}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      <button type="button" className="a-perm-more" aria-expanded={open} aria-controls={`${id}-d`} aria-label={`تفصيل ${MODULE[m]}`} onClick={() => setOpen(!open)}>
+        تفصيل
+        <ChevronDown size={16} strokeWidth={2} aria-hidden="true" />
+      </button>
+      <div id={`${id}-d`} className="a-perm-detail" role="group" aria-labelledby={`${id}-t`} hidden={!open}>
+        {open
+          ? actions.map((a) =>
+              scoped ? (
+                <div key={a} className="a-perm-action">
+                  <span aria-hidden="true">{ACTION[a]}</span>
+                  <Segments label={`${ACTION[a]} في ${MODULE[m]}`} value={row[a] ?? ''} options={[['', 'لا'], ...SCOPE_OPTIONS]} disabled={disabled} onChange={(v) => change(a, v)} />
+                </div>
+              ) : (
+                <Toggle key={a} label={ACTION[a]} checked={!!row[a]} disabled={disabled} onChange={(on) => change(a, on ? 'all' : '')} />
+              ),
+            )
+          : null}
+      </div>
+    </div>
+  )
+}
+
+function Permissions({ grants, set, disabled }: { grants: Grants; set: (g: Grants) => void; disabled: boolean }) {
+  return (
+    <>
+      <Panel>
+        <dl className="a-perm-key">
+          {LEVELS.map((l) => (
+            <div key={l.name}>
+              <dt>{l.name}</dt>
+              <dd>{l.hint}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="a-soft">القائمة بجانب المستوى تحدد المحتوى الذي يشمله. «ما يخصه»: ما أنشأه أو أُسند إليه. «إدارته»: محتوى إدارته كلها.</p>
+      </Panel>
+      {GROUPS.map(([title, modules]) => (
+        <Panel key={title} title={title} flush>
+          {modules.map((m) => (
+            <ModuleRow key={m} m={m} row={grants[m] ?? {}} set={(row) => set({ ...grants, [m]: row })} disabled={disabled} />
+          ))}
+        </Panel>
+      ))}
+    </>
   )
 }
 
@@ -107,24 +192,24 @@ function Edit({ role, onDone }: { role: Role; onDone: (id?: string) => void }) {
           </div>
         </fieldset>
         {fixed ? <p className="a-soft">صلاحيات مدير النظام ثابتة حتى لا يفقد الجميع الوصول إلى اللوحة.</p> : null}
-        {mayEdit ? (
-          <div className="a-actions">
-            <Btn tone="main" busy={busy} disabled={!dirty && !!role.id} onClick={save}>
-              احفظ الدور
-            </Btn>
-            {dirty && role.id ? <Btn onClick={() => setV(role)}>تراجع</Btn> : null}
-            {role.id && !role.system && can('roles', 'delete') ? (
-              <Btn tone="danger" onClick={remove}>
-                حذف الدور
-              </Btn>
-            ) : null}
-          </div>
+        {mayEdit && role.id && !role.system && can('roles', 'delete') ? (
+          <Btn tone="danger" onClick={remove}>
+            حذف الدور
+          </Btn>
         ) : null}
       </Panel>
-      <Panel flush>
-        <Matrix grants={v.grants} set={(grants) => setV({ ...v, grants })} disabled={!mayEdit} />
-      </Panel>
-      <p className="a-soft">«ما يخصه»: ما أنشأه أو أُسند إليه. «إدارته»: محتوى إدارته كلها. ما لم يُمنح فهو ممنوع.</p>
+      <Permissions grants={v.grants} set={(grants) => setV({ ...v, grants })} disabled={!mayEdit} />
+      {mayEdit && (dirty || !role.id) ? (
+        <div className="a-savebar">
+          <p role="status">{error || (role.id ? 'لديك تغييرات لم تُحفظ' : 'دور جديد لم يُحفظ')}</p>
+          <div className="a-actions">
+            {dirty ? <Btn onClick={() => setV(role)}>تراجع</Btn> : null}
+            <Btn tone="main" busy={busy} onClick={save}>
+              احفظ الدور
+            </Btn>
+          </div>
+        </div>
+      ) : null}
     </>
   )
 }

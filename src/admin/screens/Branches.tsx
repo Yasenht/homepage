@@ -36,7 +36,6 @@ const TEXTS = [
   ['name', 'اسم الموقع'],
   ['city', 'المدينة'],
   ['address', 'العنوان'],
-  ['hours', 'ساعات العمل'],
 ] as const
 
 function Edit({ b, onClose, onSaved }: { b: Draft; onClose: () => void; onSaved: () => void }) {
@@ -57,7 +56,8 @@ function Edit({ b, onClose, onSaved }: { b: Draft; onClose: () => void; onSaved:
     if (p) set(p)
   }
   const save = async () => {
-    const next = { ...v, phones: phones.split('\n').map((p) => p.trim()).filter(Boolean), pageHref: v.pageHref.trim() }
+    // Working hours are no longer asked for; the API still has the keys, so an old value is cleared.
+    const next = { ...v, hours: '', hoursEn: '', phones: phones.split('\n').map((p) => p.trim()).filter(Boolean), pageHref: v.pageHref.trim() }
     const e = checkBranch(next, english)
     setErrors(e)
     if (Object.keys(e).length) return
@@ -98,7 +98,7 @@ function Edit({ b, onClose, onSaved }: { b: Draft; onClose: () => void; onSaved:
       >
         <div className="a-grid">
           {TEXTS.map(([k, label], i) => [
-            <TextField key={k} label={label} autoFocus={i === 0} value={v[k]} onChange={(x) => set({ [k]: x })} error={errors[k]} hint={k === 'hours' ? 'مثل: 8 صباحًا – 3 مساءً' : undefined} />,
+            <TextField key={k} label={label} autoFocus={i === 0} value={v[k]} onChange={(x) => set({ [k]: x })} error={errors[k]} />,
             english ? <TextField key={`${k}En`} label={`${label} بالإنجليزية`} dir="ltr" lang="en" value={v[`${k}En`]} onChange={(x) => set({ [`${k}En`]: x })} error={errors[`${k}En`]} /> : null,
           ])}
         </div>
