@@ -1049,8 +1049,9 @@ select {
   padding-inline: 20px 0;
 }
 .a-table .is-end {
-  width: 56px;
+  width: 1%;
   text-align: end;
+  white-space: nowrap;
 }
 @media (max-width: 760px) {
   .a-table thead {
@@ -1076,7 +1077,7 @@ select {
   }
   .a-table tbody th {
     display: block;
-    padding-inline-end: 48px;
+    padding-inline-end: 104px;
   }
   .a-table td[data-label]::before {
     content: attr(data-label) ':';

@@ -80,6 +80,8 @@ export const api = {
       patch<ContentItem>(`/admin/content/${type}/${id}`, { fields, version, autosave }),
     act: (type: ContentType, id: string, action: ContentAction, payload: Record<string, unknown> = {}) =>
       post<ContentItem>(`/admin/content/${type}/${id}/actions`, { action, ...payload }),
+    /** Only from the trash, and for good. */
+    purge: (type: ContentType, id: string) => del<null>(`/admin/content/${type}/${id}`),
     versions: (type: ContentType, id: string) => get<Version[]>(`/admin/content/${type}/${id}/versions`),
     restoreVersion: (type: ContentType, id: string, n: number, version: number) =>
       post<ContentItem>(`/admin/content/${type}/${id}/versions/${n}/restore`, { version }),
@@ -117,6 +119,7 @@ export const api = {
     update: (id: string, data: Partial<Message>) => patch<Message>(`/admin/messages/${id}`, data),
     reply: (id: string, text: string, internal: boolean) =>
       post<Message>(`/admin/messages/${id}/replies`, { text, internal }),
+    remove: (id: string) => del<null>(`/admin/messages/${id}`),
   },
   terms: {
     list: () => get<Term[]>('/admin/taxonomies'),
@@ -138,6 +141,8 @@ export const api = {
     save: (u: Partial<User>) => patch<User>(`/admin/users/${u.id}`, u),
     temporaryPassword: (id: string) => post<{ temporaryPassword: string }>(`/admin/users/${id}/temporary-password`),
     sendReset: (id: string) => post<null>(`/admin/users/${id}/send-reset`),
+    /** The name stays on what the person did. */
+    remove: (id: string) => del<null>(`/admin/users/${id}`),
   },
   roles: {
     list: () => get<Role[]>('/admin/roles'),

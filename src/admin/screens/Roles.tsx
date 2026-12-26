@@ -3,7 +3,7 @@ import { ChevronDown, Plus } from 'lucide-react'
 import { api } from '../../cms/api'
 import { setQuery, toApiError, useQuery, useRoute } from '../../cms/hooks'
 import { ACTION, MODULE, SCOPE } from '../../cms/labels'
-import { MODULE_ACTIONS, SCOPED } from '../../cms/permissions'
+import { actionsOf, isFinal, SCOPED } from '../../cms/permissions'
 import type { Action, Grants, Module, Role, Scope } from '../../cms/types'
 import { useAdmin } from '../ctx'
 import { Badge, Btn, Failed, FilterSelect, Head, Panel, Skeleton, TextField, Toggle } from '../ui'
@@ -20,18 +20,18 @@ const LEVELS: { name: string; hint: string; actions: Action[] }[] = [
   { name: 'لا وصول', hint: 'القسم لا يظهر له', actions: [] },
   { name: 'اطلاع', hint: 'يعرض ويصدّر فقط', actions: READ },
   { name: 'كتابة', hint: 'ينشئ ويعدّل ويحذف', actions: WRITE },
-  { name: 'كتابة ونشر', hint: 'يراجع ويعتمد وينشر أيضًا', actions: Object.keys(ACTION) as Action[] },
+  { name: 'كتابة ونشر', hint: 'يراجع ويعتمد وينشر أيضًا', actions: (Object.keys(ACTION) as Action[]).filter((a) => a !== 'purge') },
 ]
 const WIDTH: Scope[] = ['own', 'department', 'all']
 const SCOPE_OPTIONS = WIDTH.map((k): [Scope, string] => [k, SCOPE[k]])
 
 /** The levels that differ for this module, each with the actions it grants there. */
-const levelsOf = (m: Module) =>
-  LEVELS.map((l) => ({ ...l, actions: l.actions.filter((a) => MODULE_ACTIONS[m].includes(a)) })).filter((l, i, all) => !i || l.actions.length > all[i - 1].actions.length)
+const levelsOf = (m: Module, offered: Action[]) =>
+  LEVELS.map((l) => ({ ...l, actions: l.actions.filter((a) => offered.includes(a) && !isFinal(m, a)) })).filter((l, i, all) => !i || l.actions.length > all[i - 1].actions.length)
 
-/** Exporting is left out of the comparison, so an editor who cannot export still reads as «كتابة». */
-const same = (a: Action[], b: Action[]) => {
-  const key = (x: Action[]) => x.filter((k) => k !== 'export').sort().join()
+/** Exporting and deleting for good are left out of the comparison and named beside the level instead. */
+const same = (m: Module, a: Action[], b: Action[]) => {
+  const key = (x: Action[]) => x.filter((k) => k !== 'export' && !isFinal(m, k)).sort().join()
   return key(a) === key(b) && !a.length === !b.length
 }
 
@@ -50,14 +50,13 @@ function Segments<T extends string>({ label, value, options, onChange, disabled 
   )
 }
 
-function ModuleRow({ m, row, set, disabled }: { m: Module; row: Partial<Record<Action, Scope>>; set: (row: Partial<Record<Action, Scope>>) => void; disabled: boolean }) {
+function ModuleRow({ m, actions, row, set, disabled }: { m: Module; actions: Action[]; row: Partial<Record<Action, Scope>>; set: (row: Partial<Record<Action, Scope>>) => void; disabled: boolean }) {
   const [open, setOpen] = useState(false)
   const id = useId()
   const scoped = SCOPED.includes(m)
-  const actions = MODULE_ACTIONS[m]
   const granted = actions.filter((a) => row[a])
-  const levels = levelsOf(m)
-  const level = levels.find((l) => same(l.actions, granted))
+  const levels = levelsOf(m, actions)
+  const level = levels.find((l) => same(m, l.actions, granted))
   const scopes = WIDTH.filter((s) => granted.some((a) => row[a] === s))
   const fill = (list: Action[], s: Scope) => set(Object.fromEntries(list.map((a) => [a, s])))
   const change = (a: Action, v: Scope | '') => {
@@ -68,7 +67,12 @@ function ModuleRow({ m, row, set, disabled }: { m: Module; row: Partial<Record<A
     if (v && a !== 'view' && !next.view) next.view = v
     set(a === 'view' && !v ? {} : next)
   }
-  const note = !level ? granted.map((a) => ACTION[a]).join('، ') : granted.length && actions.includes('export') && !row.export ? 'بلا تصدير' : ''
+  const note = !level ? granted.map((a) => ACTION[a]).join('، ') : [
+        granted.length && actions.includes('export') && !row.export ? 'بلا تصدير' : '',
+        granted.some((a) => isFinal(m, a)) ? 'مع الحذف النهائي' : '',
+      ]
+        .filter(Boolean)
+        .join('، ')
   return (
     <div className="a-perm">
       <h3 id={`${id}-t`}>{MODULE[m]}</h3>
@@ -126,7 +130,7 @@ function ModuleRow({ m, row, set, disabled }: { m: Module; row: Partial<Record<A
   )
 }
 
-function Permissions({ grants, set, disabled }: { grants: Grants; set: (g: Grants) => void; disabled: boolean }) {
+function Permissions({ roles, grants, set, disabled }: { roles: Role[]; grants: Grants; set: (g: Grants) => void; disabled: boolean }) {
   return (
     <>
       <Panel>
@@ -143,7 +147,7 @@ function Permissions({ grants, set, disabled }: { grants: Grants; set: (g: Grant
       {GROUPS.map(([title, modules]) => (
         <Panel key={title} title={title} flush>
           {modules.map((m) => (
-            <ModuleRow key={m} m={m} row={grants[m] ?? {}} set={(row) => set({ ...grants, [m]: row })} disabled={disabled} />
+            <ModuleRow key={m} m={m} actions={actionsOf(m, roles)} row={grants[m] ?? {}} set={(row) => set({ ...grants, [m]: row })} disabled={disabled} />
           ))}
         </Panel>
       ))}
@@ -151,7 +155,7 @@ function Permissions({ grants, set, disabled }: { grants: Grants; set: (g: Grant
   )
 }
 
-function Edit({ role, onDone }: { role: Role; onDone: (id?: string) => void }) {
+function Edit({ role, roles, onDone }: { role: Role; roles: Role[]; onDone: (id?: string) => void }) {
   const { can, ask, toast } = useAdmin()
   const [v, setV] = useState(role)
   const [error, setError] = useState('')
@@ -198,7 +202,7 @@ function Edit({ role, onDone }: { role: Role; onDone: (id?: string) => void }) {
           </Btn>
         ) : null}
       </Panel>
-      <Permissions grants={v.grants} set={(grants) => setV({ ...v, grants })} disabled={!mayEdit} />
+      <Permissions roles={roles} grants={v.grants} set={(grants) => setV({ ...v, grants })} disabled={!mayEdit} />
       {mayEdit && (dirty || !role.id) ? (
         <div className="a-savebar">
           <p role="status">{error || (role.id ? 'لديك تغييرات لم تُحفظ' : 'دور جديد لم يُحفظ')}</p>
@@ -235,6 +239,7 @@ export function Roles() {
       <Edit
         key={`${role.id}/${JSON.stringify(role)}`}
         role={role}
+        roles={data}
         onDone={(id) => {
           setQuery({ role: id ?? '' })
           void reload()

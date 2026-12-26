@@ -230,6 +230,7 @@ Content-Type: application/json
 | `GET /admin/content/:type/:id` | `view` | `{ item, lockedBy }` |
 | `PATCH /admin/content/:type/:id` جسمه `{ fields, version, autosave }` | `edit` | `ContentItem` |
 | `POST /admin/content/:type/:id/actions` | حسب الإجراء | `ContentItem` |
+| `DELETE /admin/content/:type/:id` | `<type>.purge` | `null`. من المحذوفات فقط، وإلا 409 |
 | `GET /admin/content/:type/:id/versions` | `view` | `Version[]` الأحدث أولًا |
 | `POST /admin/content/:type/:id/versions/:n/restore` جسمه `{ version }` | `edit` | `ContentItem` |
 | `POST /admin/content/:type/:id/lock` | `edit` | `{ lockedBy }` |
@@ -421,6 +422,7 @@ X-CSRF-Token: …
 | `GET /admin/messages/:id` | `messages.view` | `Message` |
 | `PATCH /admin/messages/:id` | `messages.edit` | `Message` |
 | `POST /admin/messages/:id/replies` جسمه `{ text, internal }` | `messages.edit` | `Message` |
+| `DELETE /admin/messages/:id` | `messages.delete` | `null` |
 
 - `PATCH` يقبل `status, departmentId, assigneeId` فقط، والإسناد يشعر الموظف.
 - رد عام يجعل الحالة `answered` ويظهر في المتابعة، ويُرسل بالبريد إن وُجد. ملاحظة داخلية (`internal: true`) تحوّل `new` إلى `open`، و**لا تظهر للزائر أبدًا**.
@@ -439,6 +441,7 @@ X-CSRF-Token: …
 | `PATCH /admin/users/:id` | `users.edit` | `User` |
 | `POST /admin/users/:id/temporary-password` | `users.edit` | `{ temporaryPassword }`، أو 409 إن فُعّل الحساب |
 | `POST /admin/users/:id/send-reset` | `users.edit` | `null` |
+| `DELETE /admin/users/:id` | `users.delete` | `null` |
 | `GET /admin/roles` | `roles.view` | `Role[]` |
 | `POST /admin/roles`, `PATCH /admin/roles/:id` | `roles.create`, `edit` | `Role` |
 | `DELETE /admin/roles/:id` | `roles.delete` | `null` |
@@ -447,7 +450,7 @@ X-CSRF-Token: …
 - إنشاء مستخدم يولّد كلمة مرور مؤقتة على الخادم، مدتها 48 ساعة. تظهر للمدير مرة واحدة في الرد، ولا تُخزن إلا مجزأة، ولا تُكتب في أي سجل.
 - `User.pending` يبقى `true` حتى يتحقق صاحب الحساب من بريده ويختار كلمة مروره. بعدها لا يستطيع المدير إلا إرسال رابط استعادة، و`send-reset` لحساب `pending` يرد 409.
 - الأخطاء على `name, email, roleId`. البريد فريد دون فرق بين الأحرف الكبيرة والصغيرة.
-- لا حذف للمستخدمين، بل إيقاف (`active: false`)، حتى يبقى سجل من فعل ماذا.
+- حذف الحساب نهائي ويبقي الاسم وحده، حتى يبقى سجل من فعل ماذا: يظل في `/admin/users/names` بـ`active: false`، ويختفي من `/admin/users`، ويصبح بريده متاحًا. حذف حسابك أو آخر مدير نظام يرد 409. للمنع المؤقت يُستخدم الإيقاف (`active: false`).
 - لا يُحذف دور أساسي (`system: true`) ولا دور مرتبط بمستخدمين: 409.
 - أبقِ حساب مدير نظام فعّالًا واحدًا على الأقل.
 
@@ -610,7 +613,7 @@ POST /public/messages
 
 ## ملحق أ: الصلاحيات الافتراضية
 
-`*` تعني كل إجراءات الوحدة. ما لم يُذكر ممنوع.
+`*` تعني كل إجراءات الوحدة. ما لم يُذكر ممنوع. إلا `purge` و`messages.delete` و`users.delete`: لا يملكها افتراضيًا إلا `sysadmin`.
 
 | الدور | `id` | الوحدات | الإجراءات | النطاق |
 |---|---|---|---|---|
@@ -645,18 +648,18 @@ POST /public/messages
 
 | الوحدة | الإجراءات |
 |---|---|
-| `news` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` |
-| `posts` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` |
-| `projects` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` |
-| `pages` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` |
-| `documents` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` |
+| `news` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` `purge` |
+| `posts` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` `purge` |
+| `projects` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` `purge` |
+| `pages` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` `purge` |
+| `documents` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` `purge` |
 | `home` | `view` `edit` `publish` |
 | `menus` | `view` `edit` |
 | `media` | `view` `create` `edit` `delete` |
-| `messages` | `view` `edit` `export` |
+| `messages` | `view` `edit` `export` `delete` |
 | `taxonomies` | `view` `create` `edit` `delete` |
 | `branches` | `view` `create` `edit` `delete` |
-| `users` | `view` `create` `edit` |
+| `users` | `view` `create` `edit` `delete` |
 | `roles` | `view` `create` `edit` `delete` |
 | `settings` | `view` `edit` |
 | `activity` | `view` `export` |
@@ -918,6 +921,8 @@ export type Action =
   | 'schedule'
   | 'archive'
   | 'export'
+  /** Deletes for good what is already in the trash. */
+  | 'purge'
 export type Scope = 'own' | 'department' | 'all'
 export type Grants = Partial<Record<Module, Partial<Record<Action, Scope>>>>
 

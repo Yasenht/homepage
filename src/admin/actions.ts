@@ -23,6 +23,17 @@ const DONE: Record<ContentAction, string> = {
   assign: 'أُسند',
 }
 
+/** Moves an item to the trash, taking it off the site first when visitors can see it. `left` is what remains when only the first step worked. */
+export async function trash(it: ContentItem): Promise<{ item: ContentItem; left?: string }> {
+  if (!it.live) return { item: await api.content.act(it.type, it.id, 'trash') }
+  const off = await api.content.act(it.type, it.id, 'unpublish')
+  try {
+    return { item: await api.content.act(it.type, it.id, 'trash') }
+  } catch (e) {
+    return { item: off, left: `أُلغي نشره لكنه لم يُحذف. ${toApiError(e).message}` }
+  }
+}
+
 /** Runs a workflow action with the confirmation it needs. Returns the updated item, or null if cancelled or refused. */
 export function useAct() {
   const { ask, toast } = useAdmin()
@@ -56,10 +67,15 @@ export function useAct() {
       if (!r) return null
     }
     if (action === 'trash') {
-      const r = await ask({ title: `حذف «${name}»؟`, body: 'سينتقل إلى المحذوفات، ويمكنك استرجاعه منها.', confirm: 'احذف', danger: true })
+      const r = await ask({ title: `حذف «${name}»؟`, body: it.live ? 'سيختفي من الموقع فورًا وينتقل إلى المحذوفات. إن استرجعته منها عاد مسودة تحتاج إلى نشر.' : 'سينتقل إلى المحذوفات، ويمكنك استرجاعه منها.', confirm: 'احذف', danger: true })
       if (!r) return null
     }
     try {
+      if (action === 'trash') {
+        const { item, left } = await trash(it)
+        toast(left ?? DONE.trash, left ? 'bad' : 'ok')
+        return item
+      }
       const out = await api.content.act(it.type, it.id, action, payload)
       toast(DONE[action])
       if (action === 'duplicate') go(`/${out.type}/${out.id}`)

@@ -232,6 +232,7 @@ Editing a published item changes `fields` and sets `status` back to `draft`, **w
 | `GET /admin/content/:type/:id` | `view` | `{ item, lockedBy }` |
 | `PATCH /admin/content/:type/:id` with `{ fields, version, autosave }` | `edit` | `ContentItem` |
 | `POST /admin/content/:type/:id/actions` | Depends on the action | `ContentItem` |
+| `DELETE /admin/content/:type/:id` | `<type>.purge` | `null`. Only from the trash, otherwise 409 |
 | `GET /admin/content/:type/:id/versions` | `view` | `Version[]`, newest first |
 | `POST /admin/content/:type/:id/versions/:n/restore` with `{ version }` | `edit` | `ContentItem` |
 | `POST /admin/content/:type/:id/lock` | `edit` | `{ lockedBy }` |
@@ -423,6 +424,7 @@ Everything else is written in both languages in one place, and published togethe
 | `GET /admin/messages/:id` | `messages.view` | `Message` |
 | `PATCH /admin/messages/:id` | `messages.edit` | `Message` |
 | `POST /admin/messages/:id/replies` with `{ text, internal }` | `messages.edit` | `Message` |
+| `DELETE /admin/messages/:id` | `messages.delete` | `null` |
 
 - `PATCH` accepts only `status, departmentId, assigneeId`. Assigning a message notifies the assignee.
 - A public reply sets the status to `answered`, appears in tracking, and is emailed if there is an address. An internal note (`internal: true`) moves `new` to `open` and is **never shown to the visitor**.
@@ -441,6 +443,7 @@ Everything else is written in both languages in one place, and published togethe
 | `PATCH /admin/users/:id` | `users.edit` | `User` |
 | `POST /admin/users/:id/temporary-password` | `users.edit` | `{ temporaryPassword }`, or 409 once the account is active |
 | `POST /admin/users/:id/send-reset` | `users.edit` | `null` |
+| `DELETE /admin/users/:id` | `users.delete` | `null` |
 | `GET /admin/roles` | `roles.view` | `Role[]` |
 | `POST /admin/roles`, `PATCH /admin/roles/:id` | `roles.create`, `edit` | `Role` |
 | `DELETE /admin/roles/:id` | `roles.delete` | `null` |
@@ -449,7 +452,7 @@ Everything else is written in both languages in one place, and published togethe
 - Creating a user generates a temporary password on the server, valid for 48 hours. The administrator sees it once, in the response. It is stored only as a hash and never logged.
 - `User.pending` stays `true` until the owner verifies the email and chooses a password. After that, an administrator can only send a reset link. `send-reset` on a `pending` account returns 409.
 - Errors are reported on `name, email, roleId`. Email addresses are unique, ignoring case.
-- Users are deactivated (`active: false`), never deleted, so the record of who did what is preserved.
+- Deleting an account is final and keeps only its name, so the record of who did what is preserved: it stays in `/admin/users/names` with `active: false`, leaves `/admin/users`, and frees its email. Deleting your own account or the last system administrator returns 409. To block someone temporarily, deactivate the account (`active: false`).
 - A built-in role (`system: true`), or a role still assigned to users, cannot be deleted: 409.
 - Always keep at least one active system administrator account.
 
@@ -612,7 +615,7 @@ These are suggestions from the frontend side. The decision belongs to the backen
 
 ## Appendix A: Default permissions
 
-`*` means every action the module has. Anything not listed is denied. Use the Arabic name as the stored role name.
+`*` means every action the module has. Anything not listed is denied. Use the Arabic name as the stored role name. The exceptions are `purge`, `messages.delete` and `users.delete`: by default only `sysadmin` has them.
 
 | Role | Arabic name | `id` | Modules | Actions | Scope |
 |---|---|---|---|---|---|
@@ -647,18 +650,18 @@ Actions available in each module:
 
 | Module | Actions |
 |---|---|
-| `news` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` |
-| `posts` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` |
-| `projects` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` |
-| `pages` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` |
-| `documents` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` |
+| `news` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` `purge` |
+| `posts` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` `purge` |
+| `projects` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` `purge` |
+| `pages` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` `purge` |
+| `documents` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` `purge` |
 | `home` | `view` `edit` `publish` |
 | `menus` | `view` `edit` |
 | `media` | `view` `create` `edit` `delete` |
-| `messages` | `view` `edit` `export` |
+| `messages` | `view` `edit` `export` `delete` |
 | `taxonomies` | `view` `create` `edit` `delete` |
 | `branches` | `view` `create` `edit` `delete` |
-| `users` | `view` `create` `edit` |
+| `users` | `view` `create` `edit` `delete` |
 | `roles` | `view` `create` `edit` `delete` |
 | `settings` | `view` `edit` |
 | `activity` | `view` `export` |
@@ -920,6 +923,8 @@ export type Action =
   | 'schedule'
   | 'archive'
   | 'export'
+  /** Deletes for good what is already in the trash. */
+  | 'purge'
 export type Scope = 'own' | 'department' | 'all'
 export type Grants = Partial<Record<Module, Partial<Record<Action, Scope>>>>
 

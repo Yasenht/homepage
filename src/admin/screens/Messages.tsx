@@ -1,18 +1,35 @@
 import { useState } from 'react'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, Trash2 } from 'lucide-react'
 import { api } from '../../cms/api'
 import { fmtAgo, fmtDateTime } from '../../cms/format'
-import { setQuery, toApiError, useQuery, useRoute } from '../../cms/hooks'
+import { go, setQuery, toApiError, useQuery, useRoute } from '../../cms/hooks'
 import { MESSAGE_KIND, MESSAGE_STATUS } from '../../cms/labels'
 import type { Message, MessageStatus } from '../../cms/types'
 import { useAdmin } from '../ctx'
-import { AreaField, Badge, Btn, Empty, Failed, FilterSelect, Head, Pager, Panel, SearchField, SelectField, Skeleton, Toggle } from '../ui'
+import { AreaField, Badge, Btn, Empty, Failed, FilterSelect, Head, IconBtn, Pager, Panel, SearchField, SelectField, Skeleton, Toggle } from '../ui'
 
 const TONE = { new: 'warn', open: 'info', answered: 'ok', closed: 'mute' } as const
+
+/** Asks, then deletes for good. Answers whether it is gone. */
+function useRemove() {
+  const { ask, toast } = useAdmin()
+  return async (m: Message) => {
+    if (!(await ask({ title: `حذف «${m.subject}»؟`, body: 'تُحذف الرسالة وردودها وبيانات المرسل نهائيًا، ولن يستطيع متابعتها برقمها. لإنهائها مع الاحتفاظ بها غيّر حالتها إلى «مغلقة».', confirm: 'احذف نهائيًا', danger: true }))) return false
+    try {
+      await api.messages.remove(m.id)
+      toast('حُذفت الرسالة')
+      return true
+    } catch (e) {
+      toast(toApiError(e).message, 'bad')
+      return false
+    }
+  }
+}
 
 function One({ id }: { id: string }) {
   const { can, nameOf, people, terms, toast } = useAdmin()
   const { data: m, error, reload, setData } = useQuery(() => api.messages.get(id), id)
+  const remove = useRemove()
   const [text, setText] = useState('')
   const [internal, setInternal] = useState(false)
   const [bad, setBad] = useState('')
@@ -48,7 +65,13 @@ function One({ id }: { id: string }) {
         <ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" />
         كل الرسائل
       </a>
-      <Head title={m.subject} lead={`${MESSAGE_KIND[m.kind]}، وصلت ${fmtDateTime(m.createdAt)}`} />
+      <Head title={m.subject} lead={`${MESSAGE_KIND[m.kind]}، وصلت ${fmtDateTime(m.createdAt)}`}>
+        {can('messages', 'delete', m) ? (
+          <Btn tone="danger" icon={Trash2} onClick={async () => (await remove(m)) && go('/messages')}>
+            حذف الرسالة
+          </Btn>
+        ) : null}
+      </Head>
       <div className="a-cols">
         <div>
           <Panel>
@@ -101,7 +124,8 @@ function One({ id }: { id: string }) {
 }
 
 function List() {
-  const { nameOf } = useAdmin()
+  const { nameOf, can } = useAdmin()
+  const remove = useRemove()
   const { query } = useRoute()
   const g = (k: string) => query.get(k) ?? ''
   const f = { search: g('q'), status: g('status'), kind: g('kind') }
@@ -133,6 +157,7 @@ function List() {
                   </small>
                 </a>
                 <Badge tone={TONE[m.status]}>{MESSAGE_STATUS[m.status]}</Badge>
+                {can('messages', 'delete', m) ? <IconBtn icon={Trash2} label={`حذف ${m.subject}`} onClick={async () => (await remove(m)) && void reload()} /> : null}
               </li>
             ))}
           </ul>
