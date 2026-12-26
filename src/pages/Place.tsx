@@ -212,12 +212,6 @@ function Location({ b, branches, services, media }: { b: Branch; branches: Branc
                 <dd>{b.address}</dd>
               </div>
             ) : null}
-            {b.hours ? (
-              <div>
-                <dt>{say('ساعات العمل', 'Working hours')}</dt>
-                <dd>{b.hours}</dd>
-              </div>
-            ) : null}
             {b.phones.length ? (
               <div>
                 <dt>{say('الهاتف', 'Phone')}</dt>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, Clock, LoaderCircle, LocateFixed, MapPin, Smartphone } from 'lucide-react'
+import { ChevronDown, LoaderCircle, LocateFixed, MapPin, Smartphone } from 'lucide-react'
 import { Arrow, Eyebrow } from '../components/ui'
 import { directions, telHref } from '../cms/branches'
 import { innerBase, useSay } from '../cms/lang'
@@ -43,13 +43,6 @@ function Card({ b, logo, dir, href, announce }: { b: Branch; logo: string; dir: 
               <MapPin size={18} strokeWidth={1.75} aria-hidden="true" />
               <span className="sr-only">{say('العنوان: ', 'Address: ')}</span>
               <span>{b.address}</span>
-            </li>
-          ) : null}
-          {b.hours ? (
-            <li>
-              <Clock size={18} strokeWidth={1.75} aria-hidden="true" />
-              <span className="sr-only">{say('ساعات العمل: ', 'Working hours: ')}</span>
-              <span>{b.hours}</span>
             </li>
           ) : null}
           {phones.map((p) => (
