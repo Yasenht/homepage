@@ -12,6 +12,8 @@ export default defineConfig(({ mode }) => {
   // The API on the same origin, so its cookies work as they do in production.
   server: { proxy: { '/api': 'http://localhost:3742' } },
   build: {
+    // `public/_headers` and `worker/index.js` name this folder too.
+    assetsDir: 'static',
     rollupOptions: {
       input: {
         ar: resolve(import.meta.dirname, 'index.html'),

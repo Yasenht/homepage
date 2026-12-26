@@ -6,9 +6,9 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    // Files are served directly, and only /api runs the code
+    // Files are served directly, and only /api and addresses without a file run the code
     "run_worker_first": ["/api/*"],
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "none"
   },
   "vars": { "API_ORIGIN": "https://dashbord-homepage.onrender.com" }
 }
