@@ -4,3 +4,9 @@
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
+  # Only this website may show its pages in a frame: the dashboard previews need it
+  X-Frame-Options: SAMEORIGIN
+  Strict-Transport-Security: max-age=31536000
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  # The sha256 value is the theme script in the four HTML files. Change it whenever that script changes.
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-8LmPIkibEedVuJ25Z3f6ElN9xxJkr1huP+iNB2HEE/0='; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' https://www.openstreetmap.org https://www.youtube-nocookie.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'

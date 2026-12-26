@@ -1,7 +1,7 @@
 import type { Action, ContentType, Grants, Module, Role, Scope, User } from './types'
 
 const CONTENT: ContentType[] = ['news', 'posts', 'projects', 'pages', 'documents']
-const FULL: Action[] = ['view', 'create', 'edit', 'delete', 'restore', 'review', 'approve', 'publish', 'schedule', 'archive', 'export']
+const FULL: Action[] = ['view', 'create', 'edit', 'delete', 'restore', 'review', 'approve', 'publish', 'schedule', 'archive', 'export', 'purge']
 
 /** Actions that mean something for each module; the matrix shows only these. */
 export const MODULE_ACTIONS: Record<Module, Action[]> = {
@@ -13,13 +13,20 @@ export const MODULE_ACTIONS: Record<Module, Action[]> = {
   home: ['view', 'edit', 'publish'],
   menus: ['view', 'edit'],
   media: ['view', 'create', 'edit', 'delete'],
-  messages: ['view', 'edit', 'export'],
+  messages: ['view', 'edit', 'export', 'delete'],
   taxonomies: ['view', 'create', 'edit', 'delete'],
   branches: ['view', 'create', 'edit', 'delete'],
-  users: ['view', 'create', 'edit'],
+  users: ['view', 'create', 'edit', 'delete'],
   roles: ['view', 'create', 'edit', 'delete'],
   settings: ['view', 'edit'],
   activity: ['view', 'export'],
+}
+/** Deleting for good: only the system administrator has it until somebody grants it. */
+export const isFinal = (m: Module, a: Action) => a === 'purge' || (a === 'delete' && (m === 'messages' || m === 'users'))
+/** The server refuses permissions it does not know, so the final ones are offered only once its system administrator has them. */
+export const actionsOf = (m: Module, roles: Role[]) => {
+  const admin = roles.find((r) => r.id === 'sysadmin')?.grants[m]
+  return MODULE_ACTIONS[m].filter((a) => !isFinal(m, a) || !!admin?.[a])
 }
 /** Modules whose records have an owner and a department. */
 export const SCOPED: Module[] = [...CONTENT, 'messages']
@@ -28,7 +35,7 @@ function grant(...rows: [Module | Module[], Action[] | '*', Scope?][]): Grants {
   const g: Grants = {}
   for (const [mods, actions, scope = 'all'] of rows) {
     for (const m of Array.isArray(mods) ? mods : [mods]) {
-      const list = actions === '*' ? MODULE_ACTIONS[m] : actions
+      const list = actions === '*' ? MODULE_ACTIONS[m].filter((a) => !isFinal(m, a)) : actions
       g[m] = { ...g[m], ...Object.fromEntries(list.map((a) => [a, scope])) }
     }
   }
@@ -43,7 +50,7 @@ export const DEFAULT_ROLES: Role[] = [
     name: 'مدير النظام',
     description: 'يدير الحسابات والأدوار والصلاحيات والإعدادات وكل وحدات النظام.',
     system: true,
-    grants: grant([ALL, '*']),
+    grants: Object.fromEntries(ALL.map((m) => [m, Object.fromEntries(MODULE_ACTIONS[m].map((a) => [a, 'all']))])),
   },
   {
     id: 'siteadmin',

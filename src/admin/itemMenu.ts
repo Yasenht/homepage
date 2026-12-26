@@ -19,7 +19,8 @@ export function available(it: ContentItem, can: AdminCtx['can']) {
     unschedule: it.status === 'scheduled' && ok('schedule'),
     unpublish: !gone && !!it.live && ok('publish'),
     archive: !gone && ok('archive'),
-    trash: !gone && !it.live && ok('delete'),
+    // The server refuses to delete what visitors can see, so a live item is unpublished on the way.
+    trash: it.status !== 'trashed' && ok('delete') && (!it.live || ok('publish')),
     restore: gone && (it.status === 'archived' ? ok('archive') || ok('restore') : ok('restore')),
     duplicate: !gone && can(it.type, 'create'),
     pin: !gone && !!it.live && ok('publish'),

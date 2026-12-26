@@ -67,6 +67,8 @@ function complete(db: DB) {
       if (grants) r.grants.branches ??= grants
     }
   }
+  const admin = db.roles.find((r) => r.id === 'sysadmin')
+  if (admin) admin.grants = DEFAULT_ROLES[0].grants
   for (const b of db.branches) {
     b.description ??= ''
     b.descriptionEn ??= ''
@@ -700,6 +702,15 @@ on('PATCH', '/admin/content/:type/:id', (c) => {
   return it
 })
 on('POST', '/admin/content/:type/:id/actions', act)
+on('DELETE', '/admin/content/:type/:id', (c) => {
+  const it = find(c)
+  need(c, it.type, 'purge', it)
+  if (it.status !== 'trashed') conflict('status_conflict', 'انقل هذا العنصر إلى المحذوفات أولًا.')
+  c.db.content = c.db.content.filter((x) => x !== it)
+  delete c.db.versions[it.id]
+  log(c, 'حذف نهائيًا', it.type, it.fields.title || 'بدون عنوان', `/${it.type}?view=trashed`)
+  return null
+})
 on('GET', '/admin/content/:type/:id/versions', (c) => {
   const it = find(c)
   need(c, it.type, 'view', it)
@@ -847,6 +858,13 @@ on('POST', '/admin/messages/:id/replies', (c) => {
   return m
 })
 
+on('DELETE', '/admin/messages/:id', (c) => {
+  const m = message(c, 'delete')
+  c.db.messages = c.db.messages.filter((x) => x !== m)
+  log(c, 'حذف رسالة', 'messages', m.ref, '/messages')
+  return null
+})
+
 /* ---------- Taxonomies, users, roles ---------- */
 on('GET', '/admin/taxonomies', (c) => (me(c), c.db.terms))
 const saveTerm = (c: Ctx) => {
@@ -913,7 +931,7 @@ on('DELETE', '/admin/branches/:id', (c) => {
   return null
 })
 on('GET', '/admin/users/names', (c) => (me(c), c.db.users.map(({ id, name, active }) => ({ id, name, active }))))
-on('GET', '/admin/users', (c) => (need(c, 'users', 'view'), c.db.users))
+on('GET', '/admin/users', (c) => (need(c, 'users', 'view'), c.db.users.filter((u) => u.roleId)))
 const saveUser = (c: Ctx) => {
   const s = need(c, 'users', c.p[0] ? 'edit' : 'create')
   const old = c.db.users.find((u) => u.id === c.p[0])
@@ -944,6 +962,17 @@ on('POST', '/admin/users/:id/temporary-password', (c) => {
   if (!u.pending) throw new ApiError(409, 'فعّل صاحب الحساب حسابه. أرسل له رابط استعادة.')
   log(c, 'أصدر كلمة مرور مؤقتة إلى', 'users', u.name, '/users')
   return { temporaryPassword: issueTemporary(c.db, u.id) }
+})
+// A deleted account keeps its name, for what it did, and loses everything else.
+on('DELETE', '/admin/users/:id', (c) => {
+  const s = need(c, 'users', 'delete')
+  const u = c.db.users.find((x) => x.id === c.p[0] && x.roleId) ?? missing()
+  if (u.id === s.user.id) conflict('status_conflict', 'لا يمكنك حذف حسابك بنفسك.')
+  Object.assign(u, { email: '', roleId: '', departmentId: '', active: false, twoFactor: false, overrides: [] })
+  for (const it of c.db.content) it.assigneeIds = it.assigneeIds.filter((x) => x !== u.id)
+  for (const m of c.db.messages) if (m.assigneeId === u.id) m.assigneeId = ''
+  log(c, 'حذف حساب', 'users', u.name, '/users')
+  return null
 })
 on('POST', '/admin/users/:id/send-reset', (c) => {
   need(c, 'users', 'edit')

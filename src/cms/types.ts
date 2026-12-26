@@ -252,6 +252,8 @@ export type Action =
   | 'schedule'
   | 'archive'
   | 'export'
+  /** Deletes for good what is already in the trash. */
+  | 'purge'
 export type Scope = 'own' | 'department' | 'all'
 export type Grants = Partial<Record<Module, Partial<Record<Action, Scope>>>>
 

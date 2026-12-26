@@ -127,6 +127,7 @@ export const ACTION: Record<Action, string> = {
   schedule: 'جدولة',
   archive: 'أرشفة',
   export: 'تصدير',
+  purge: 'حذف نهائي',
 }
 
 export const SCOPE: Record<Scope, string> = { own: 'ما يخصه', department: 'إدارته', all: 'الكل' }

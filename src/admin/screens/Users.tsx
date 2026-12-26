@@ -5,7 +5,7 @@ import { fmtAgo } from '../../cms/format'
 import { toApiError, useQuery } from '../../cms/hooks'
 import type { ApiError } from '../../cms/http'
 import { ACTION, MODULE, SCOPE } from '../../cms/labels'
-import { MODULE_ACTIONS } from '../../cms/permissions'
+import { actionsOf } from '../../cms/permissions'
 import type { Action, Module, Override, Role, User } from '../../cms/types'
 import { useAdmin } from '../ctx'
 import { Badge, Btn, Dialog, Failed, Head, IconBtn, MoreMenu, Panel, SelectField, Skeleton, TextField } from '../ui'
@@ -108,8 +108,8 @@ function Edit({ u, roles, onClose, onDone }: { u: Partial<User>; roles: Role[]; 
       <p className="a-soft">تضيف صلاحية لهذا الشخص أو تمنعها عنه دون تغيير دوره. يُسجّل السبب في سجل النشاط.</p>
       {ov.map((o, i) => (
         <div key={i} className="a-line">
-          <SelectField label="القسم" value={o.module} onChange={(m) => edit(i, { module: m as Module, action: MODULE_ACTIONS[m as Module][0] })} options={Object.entries(MODULE)} />
-          <SelectField label="الإجراء" value={o.action} onChange={(a) => edit(i, { action: a as Action })} options={MODULE_ACTIONS[o.module].map((a) => [a, ACTION[a]])} />
+          <SelectField label="القسم" value={o.module} onChange={(m) => edit(i, { module: m as Module, action: actionsOf(m as Module, roles)[0] })} options={Object.entries(MODULE)} />
+          <SelectField label="الإجراء" value={o.action} onChange={(a) => edit(i, { action: a as Action })} options={actionsOf(o.module, roles).map((a) => [a, ACTION[a]])} />
           <SelectField label="النطاق" value={o.scope} onChange={(s) => edit(i, { scope: s as Override['scope'] })} options={[['none', 'ممنوع'], ...Object.entries(SCOPE)]} />
           <TextField label="السبب" value={o.reason} onChange={(reason) => edit(i, { reason })} error={o.reason.trim() ? undefined : 'اكتب السبب.'} />
           <IconBtn icon={Trash2} label="حذف الاستثناء" onClick={() => setV({ ...v, overrides: ov.filter((_, k) => k !== i) })} />
@@ -123,7 +123,7 @@ function Edit({ u, roles, onClose, onDone }: { u: Partial<User>; roles: Role[]; 
 }
 
 export function Users() {
-  const { can, terms, ask, toast, session } = useAdmin()
+  const { can, terms, ask, toast, session, refreshShared } = useAdmin()
   const { data, error, reload } = useQuery(async () => {
     const [users, roles] = await Promise.all([api.users.list(), api.roles.list().catch(() => [] as Role[])])
     return { users, roles }
@@ -131,11 +131,23 @@ export function Users() {
   const [edit, setEdit] = useState<Partial<User>>()
   const [handover, setHandover] = useState<Handover>()
   const mayEdit = can('users', 'edit')
+  const mayRemove = can('users', 'delete')
   const toggle = async (u: User) => {
     if (u.active && !(await ask({ title: `إيقاف حساب ${u.name}؟`, body: 'سيخرج من كل أجهزته ولن يستطيع الدخول. محتواه يبقى كما هو.', confirm: 'أوقف الحساب', danger: true }))) return
     try {
       await api.users.save({ id: u.id, active: !u.active })
       toast(u.active ? 'أُوقف الحساب' : 'فُعّل الحساب')
+      void reload()
+    } catch (e) {
+      toast(toApiError(e).message, 'bad')
+    }
+  }
+  const remove = async (u: User) => {
+    if (!(await ask({ title: `حذف حساب ${u.name}؟`, body: 'لا يمكن استرجاعه. سيخرج من كل أجهزته، ويبقى اسمه على ما كتبه وفي سجل النشاط. لمنعه من الدخول مؤقتًا أوقف الحساب.', confirm: 'احذف نهائيًا', danger: true }))) return
+    try {
+      await api.users.remove(u.id)
+      toast('حُذف الحساب')
+      refreshShared()
       void reload()
     } catch (e) {
       toast(toApiError(e).message, 'bad')
@@ -213,14 +225,15 @@ export function Users() {
                     </td>
                     <td data-label="آخر دخول">{fmtAgo(u.lastSeen)}</td>
                     <td className="is-end">
-                      {mayEdit ? (
+                      {mayEdit || (mayRemove && u.id !== session.user.id) ? (
                         <MoreMenu
                           label={`إجراءات ${u.name}`}
                           icon={MoreHorizontal}
                           items={[
-                            { label: 'تعديل', icon: Pencil, onClick: () => setEdit(u) },
-                            u.active && (u.pending ? { label: 'كلمة مرور مؤقتة جديدة', icon: KeyRound, onClick: () => reissue(u) } : { label: 'إرسال رابط استعادة', icon: KeyRound, onClick: () => reset(u) }),
-                            u.id !== session.user.id && { label: u.active ? 'إيقاف الحساب' : 'تفعيل الحساب', icon: u.active ? UserX : UserCheck, danger: u.active, onClick: () => toggle(u) },
+                            mayEdit && { label: 'تعديل', icon: Pencil, onClick: () => setEdit(u) },
+                            mayEdit && u.active && (u.pending ? { label: 'كلمة مرور مؤقتة جديدة', icon: KeyRound, onClick: () => reissue(u) } : { label: 'إرسال رابط استعادة', icon: KeyRound, onClick: () => reset(u) }),
+                            mayEdit && u.id !== session.user.id && { label: u.active ? 'إيقاف الحساب' : 'تفعيل الحساب', icon: u.active ? UserX : UserCheck, danger: u.active, onClick: () => toggle(u) },
+                            mayRemove && u.id !== session.user.id && { label: 'حذف الحساب', icon: Trash2, danger: true, onClick: () => remove(u) },
                           ]}
                         />
                       ) : null}

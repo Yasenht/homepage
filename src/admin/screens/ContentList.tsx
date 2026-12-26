@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Download, MoreHorizontal, Pin, Plus, Star } from 'lucide-react'
+import { ArrowDown, ArrowUp, Download, MoreHorizontal, Pin, Plus, Star, Trash2 } from 'lucide-react'
 import { api } from '../../cms/api'
 import { isEnglish } from '../../cms/english'
 import { fmtAgo, fmtDate, fmtNumber } from '../../cms/format'
 import { go, setQuery, toApiError, useQuery, useRoute } from '../../cms/hooks'
 import { DOC_KIND, PROJECT_STATUS, STATUS, TYPE } from '../../cms/labels'
 import type { ContentAction, ContentItem, ContentType } from '../../cms/types'
-import { useAct } from '../actions'
+import { trash, useAct } from '../actions'
 import { Assign } from '../Assign'
 import { useAdmin } from '../ctx'
-import { menuItems } from '../itemMenu'
-import { Btn, Dialog, Empty, Failed, FilterSelect, Head, MoreMenu, Pager, Panel, SearchField, Skeleton, StatusBadge, Tabs, TextField } from '../ui'
+import { available, menuItems } from '../itemMenu'
+import { Btn, Dialog, Empty, Failed, FilterSelect, Head, IconBtn, MoreMenu, Pager, Panel, SearchField, Skeleton, StatusBadge, Tabs, TextField } from '../ui'
 
 const LIMIT = 15
 type View = 'active' | 'archived' | 'trashed'
@@ -76,7 +76,7 @@ export function Create({ type, onClose }: { type: ContentType; onClose: () => vo
 }
 
 export function ContentList({ type }: { type: ContentType }) {
-  const { can, nameOf, terms, termName, toast } = useAdmin()
+  const { can, nameOf, terms, termName, toast, ask } = useAdmin()
   const act = useAct()
   const { query } = useRoute()
   const g = (k: string) => query.get(k) ?? ''
@@ -110,17 +110,41 @@ export function ContentList({ type }: { type: ContentType }) {
     if (await act(it, a)) void reload()
   }
   const bulk = async (a: ContentAction, label: string) => {
+    if (a === 'trash') {
+      const live = chosen.filter((it) => it.live).length
+      const body = live ? `منها ${fmtNumber(live)} ظاهر للزوار وسيختفي من الموقع فورًا. ` : ''
+      if (!(await ask({ title: `حذف المحدد (${fmtNumber(chosen.length)})؟`, body: `${body}ستنتقل إلى المحذوفات، ويمكنك استرجاعها منها.`, confirm: 'احذف', danger: true }))) return
+    }
     let ok = 0
     let last = ''
     for (const it of chosen) {
       try {
-        await api.content.act(it.type, it.id, a)
-        ok++
+        const left = a === 'trash' ? (await trash(it)).left : void (await api.content.act(it.type, it.id, a))
+        if (left) last = left
+        else ok++
       } catch (e) {
         last = toApiError(e).message
       }
     }
     toast(`${label}: ${fmtNumber(ok)} من ${fmtNumber(chosen.length)}.${last ? ` ${last}` : ''}`, last ? 'bad' : 'ok')
+    setPicked([])
+    void reload()
+  }
+  const purge = async (list: ContentItem[]) => {
+    const one = list.length === 1
+    const title = one ? `حذف «${list[0].fields.title || 'بدون عنوان'}» نهائيًا؟` : `حذف المحدد نهائيًا (${fmtNumber(list.length)})؟`
+    if (!(await ask({ title, body: 'لا يمكن استرجاعه بعد ذلك.', confirm: 'احذف نهائيًا', danger: true }))) return
+    let ok = 0
+    let last = ''
+    for (const it of list) {
+      try {
+        await api.content.purge(it.type, it.id)
+        ok++
+      } catch (e) {
+        last = toApiError(e).message
+      }
+    }
+    toast(one ? last || 'حُذف نهائيًا' : `حُذف نهائيًا: ${fmtNumber(ok)} من ${fmtNumber(list.length)}.${last ? ` ${last}` : ''}`, last ? 'bad' : 'ok')
     setPicked([])
     void reload()
   }
@@ -220,21 +244,24 @@ export function ContentList({ type }: { type: ContentType }) {
         <div className="a-bulk" role="region" aria-label="إجراءات على المحدد">
           <span>المحدد: {fmtNumber(chosen.length)}</span>
           {view === 'active' ? (
-            <>
-              {can(type, 'archive') ? (
-                <Btn small onClick={() => bulk('archive', 'أُرشف')}>
-                  أرشفة
-                </Btn>
-              ) : null}
-              {can(type, 'delete') ? (
-                <Btn small tone="danger" onClick={() => bulk('trash', 'نُقل إلى المحذوفات')}>
-                  حذف
-                </Btn>
-              ) : null}
-            </>
+            can(type, 'archive') ? (
+              <Btn small onClick={() => bulk('archive', 'أُرشف')}>
+                أرشفة
+              </Btn>
+            ) : null
           ) : can(type, 'restore') ? (
             <Btn small onClick={() => bulk('restore', 'استُرجع')}>
               استرجاع
+            </Btn>
+          ) : null}
+          {view === 'trashed' && can(type, 'purge') ? (
+            <Btn small tone="danger" onClick={() => purge(chosen)}>
+              حذف نهائي
+            </Btn>
+          ) : null}
+          {view !== 'trashed' && can(type, 'delete') ? (
+            <Btn small tone="danger" onClick={() => bulk('trash', 'نُقل إلى المحذوفات')}>
+              حذف
             </Btn>
           ) : null}
           <Btn small tone="quiet" onClick={() => setPicked([])}>
@@ -328,7 +355,9 @@ export function ContentList({ type }: { type: ContentType }) {
                     <td data-label="آخر تعديل">{fmtAgo(it.updatedAt)}</td>
                     <td data-label="النشر">{it.publishedAt ? fmtDate(it.publishedAt) : <span className="a-soft">لم يُنشر</span>}</td>
                     <td className="is-end">
-                      <MoreMenu label={`إجراءات ${it.fields.title}`} icon={MoreHorizontal} items={menuItems(it, can, (a) => void run(it, a), () => setAssign(it))} />
+                      {available(it, can).trash ? <IconBtn icon={Trash2} label={`حذف ${it.fields.title || 'بدون عنوان'}`} onClick={() => void run(it, 'trash')} /> : null}
+                      {it.status === 'trashed' && can(type, 'purge', it) ? <IconBtn icon={Trash2} label={`حذف ${it.fields.title || 'بدون عنوان'} نهائيًا`} onClick={() => void purge([it])} /> : null}
+                      <MoreMenu label={`إجراءات ${it.fields.title}`} icon={MoreHorizontal} items={menuItems(it, can, (a) => void run(it, a), () => setAssign(it), ['trash'])} />
                     </td>
                   </tr>
                 ))}
