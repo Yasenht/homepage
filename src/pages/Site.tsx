@@ -2,20 +2,17 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import Footer from '../components/Footer'
 import Header from '../components/Header'
 import Menu from '../components/Menu'
-import { api } from '../cms/api'
-import { useQuery, useRoute } from '../cms/hooks'
+import { useHomeLoad } from '../cms/homeLoad'
+import { useRoute } from '../cms/hooks'
 import { LangCtx } from '../cms/lang'
-import { Closed, innerPages, menuNav, setIcon, SiteCtx, siteContent, sitePages, staffPages, useSiteLoad } from '../cms/site'
+import { Closed, setIcon, SiteCtx, siteContent, useSiteLoad } from '../cms/site'
 import type { Lang } from '../cms/types'
 import Contact from './Contact'
-import HomePreview from './HomePreview'
+import HomePreview, { innerContent } from './HomePreview'
 import { DocumentsList, NewsList, ProjectsList, Search } from './Lists'
 import { ItemPage } from './Item'
 import { LocationPage, ServicePage } from './Place'
 import { DemoNote, Loading, NotFound } from './shared'
-
-const nav = [{ id: 'home', label: 'الرئيسية', hint: 'مدخل الموقع', href: '/' }, ...innerPages(true, 'ar')]
-const navEn = [{ id: 'home', label: 'Home', hint: 'Start of the site', href: '/en/' }, ...innerPages(true, 'en')]
 
 export default function Site() {
   const { parts: all, query, path } = useRoute()
@@ -42,8 +39,7 @@ export default function Site() {
     document.documentElement.dir = english ? 'ltr' : 'rtl'
   }, [lang, english])
   const site = useSiteLoad()
-  const menus = useQuery(() => api.public.menus(lang), `menus/${lang}`)
-  const written = useQuery(() => staffPages(lang), `pages/${lang}`)
+  const shell = useHomeLoad(lang, true)
   useEffect(() => setIcon(site?.favicon ?? ''), [site])
   if (site === undefined)
     return (
@@ -66,23 +62,18 @@ export default function Site() {
         </LangCtx>
       </SiteCtx>
     )
-  const footer = menus.data?.footer
   const here = `/${parts.map(encodeURIComponent).join('/')}`
   // Until the server knows English content, only the English homepage exists.
   // Each side has its own list of services, so an address of one means nothing in the other.
   const list = section === 'services'
   const other = site?.en && base.ui.switchLangHref && !list ? `#/en${here}` : base.ui.switchLangHref && `${base.ui.switchLangHref}${list ? '#services' : ''}`
-  const pages = sitePages(written.data ?? [], true, lang)
-  const t = english
-    ? {
-        ...base,
-        homeHref: '/en/',
-        nav: navEn,
-        pages,
-        footerNav: footer?.length ? menuNav(footer, true, lang) : undefined,
-        ui: { ...base.ui, headerCta: 'Send a message', headerCtaHref: '#/en/contact', switchLangHref: list ? '/#services' : `#${here}` },
-      }
-    : { ...base, homeHref: '/', nav, pages, footerNav: footer ? menuNav(footer, true) : undefined, ui: { ...base.ui, headerCta: 'أرسل رسالة', headerCtaHref: '#/contact', switchLangHref: other } }
+  const links = innerContent(shell ?? null, site, lang)
+  const t = {
+    ...links,
+    // Better no links for a moment than links that change under the visitor.
+    ...(shell === undefined ? { nav: [], footerNav: [], pages: [] } : {}),
+    ui: { ...links.ui, switchLangHref: english ? (list ? '/#services' : `#${here}`) : other },
+  }
   const key = `${section}/${slug}/${lang}`
 
   let page = <NotFound key={path} />
