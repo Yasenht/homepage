@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type CSSProperties } from 'react'
 import type { Content } from '../content/types'
 import { Eyebrow } from './ui'
+import { useOnScreen } from './useOnScreen'
 
 /** Scroll-linked word fill: each word moves from faint to full ink as the paragraph crosses the viewport. */
 function useWordReveal() {
@@ -38,6 +39,43 @@ function useWordReveal() {
   return ref
 }
 
+/** The facts above moving water, with drops falling from the pipes between them. */
+function Well({ cells }: { cells: Content['about']['cells'] }) {
+  const ref = useOnScreen<HTMLDivElement>()
+  if (!cells.length) return null
+  const columns = Math.min(cells.length, 3)
+  return (
+    <div ref={ref} className="well" style={{ '--columns': columns } as CSSProperties}>
+      <div className="well-water" aria-hidden="true">
+        <span>
+          <i />
+        </span>
+        <span>
+          <i />
+        </span>
+        <span>
+          <i />
+        </span>
+      </div>
+      <div className="well-pipes" aria-hidden="true">
+        {Array.from({ length: columns }, (_, i) => (
+          <span key={i} style={{ '--i': i } as CSSProperties}>
+            <i />
+          </span>
+        ))}
+      </div>
+      <ul>
+        {cells.map((c, i) => (
+          <li key={i}>
+            <h3>{c.title}</h3>
+            <p>{c.body}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 export default function About({ t, n = 1 }: { t: Content; n?: number }) {
   const a = t.about
   const ref = useWordReveal()
@@ -61,14 +99,7 @@ export default function About({ t, n = 1 }: { t: Content; n?: number }) {
             </span>
           ))}
         </p>
-        <ul className="about-cells">
-          {a.cells.map((c) => (
-            <li key={c.title}>
-              <h3>{c.title}</h3>
-              <p>{c.body}</p>
-            </li>
-          ))}
-        </ul>
+        <Well cells={a.cells} />
       </div>
     </section>
   )
