@@ -36,11 +36,18 @@ export default function Footer({ t, inert }: { t: Content; inert?: boolean }) {
   const c = t.contact
   const links = t.footerNav ?? t.nav.filter((n) => n.id !== 'contact')
   const pages = otherPages(t, links)
+  // The page for messages and complaints; without a server there is none, and email takes its place.
+  const form = t.pages?.find((p) => p.id === 'contact')?.href
   return (
     <footer id="contact" className="site-footer" aria-labelledby="contact-title" inert={inert}>
       <div className="shell">
         <p className="footer-kicker">{c.kicker}</p>
-        <a className="footer-big" href={c.email ? `mailto:${c.email}` : c.phone ? c.phoneHref : undefined}>
+        <a
+          className="footer-big"
+          // On that page already the address stays the same, so the visitor is taken up to the form.
+          onClick={(e) => e.currentTarget.href === window.location.href && window.scrollTo({ top: 0 })}
+          href={form ?? (c.email ? `mailto:${c.email}` : c.phone ? c.phoneHref : undefined)}
+        >
           <span id="contact-title">{c.big}</span>
           <span className="footer-big-circle" aria-hidden="true">
             <Arrow dir={t.dir} size={40} />

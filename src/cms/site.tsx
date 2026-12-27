@@ -99,7 +99,6 @@ export const menuNav = (links: MenuLink[], inner = false, lang: Lang = 'ar'): Na
 
 const PAGES: [id: string, label: string, hint: string, labelEn: string, hintEn: string][] = [
   ['news', 'الأخبار', 'من الميدان والمكاتب', 'News', 'From the field and offices'],
-  ['posts', 'المنشورات', 'إعلانات الإدارات والمكاتب', 'Posts', 'Announcements from departments'],
   ['projects', 'المشاريع', 'حفر وصيانة في المدن', 'Projects', 'Drilling and repair across towns'],
   ['documents', 'القرارات والوثائق', 'قرارات وعطاءات ونماذج', 'Decisions and documents', 'Decisions, tenders and forms'],
   ['search', 'البحث', 'في كل المحتوى المنشور', 'Search', 'All published content'],
