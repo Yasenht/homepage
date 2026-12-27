@@ -87,7 +87,7 @@ function Editor({ lang, tabs, unsaved, toEnglish }: { lang: Lang; tabs: ReactNod
   }
   return (
     <>
-      <Head title="القوائم" lead={`التغيير هنا يظهر على الموقع فور الحفظ. لأقسام الصفحة الرئيسية اكتب ‎#about، وللصفحات الداخلية ‎#/news أو ‎#/posts أو ‎#/projects أو ‎#/documents أو ‎#/contact.`}>
+      <Head title="القوائم" lead={`التغيير هنا يظهر على الموقع فور الحفظ. لأقسام الصفحة الرئيسية اكتب ‎#about، وللصفحات الداخلية ‎#/news أو ‎#/projects أو ‎#/documents أو ‎#/contact.`}>
         {draft ? <Btn onClick={() => setDraft(undefined)}>تراجع</Btn> : null}
         {can('menus', 'edit') ? (
           <Btn tone="main" busy={busy} disabled={!draft || bad} onClick={save}>

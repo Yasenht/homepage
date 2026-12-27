@@ -5,6 +5,7 @@ import { Picture, type MediaMap } from '../cms/Blocks'
 import { fmtDate, fmtNumber, plural } from '../cms/format'
 import { setQuery, useDebounced, useQuery, useRoute } from '../cms/hooks'
 import { inLang, mediaIn, only, termsIn } from '../cms/english'
+import { allNews } from '../cms/news'
 import { DOC_KIND, DOC_KIND_EN, PROJECT_STATUS, PROJECT_STATUS_EN, TYPE, TYPE_EN } from '../cms/labels'
 import { useBase, useLang, useSay } from '../cms/lang'
 import type { ContentType, DocumentKind, ProjectStatus, PublicItem } from '../cms/types'
@@ -101,7 +102,8 @@ export function NewsRow({ x, media, category, big }: { x: PublicItem; media: Med
   )
 }
 
-export function NewsList({ type }: { type: 'news' | 'posts' }) {
+/** News and posts together. */
+export function NewsList() {
   const lang = useLang()
   const say = useSay()
   const f = useFilters()
@@ -110,16 +112,15 @@ export function NewsList({ type }: { type: 'news' | 'posts' }) {
   const filtered = Object.values(filters).some(Boolean)
   const { data, error, reload } = useQuery(
     async () => {
-      const [page, terms] = await Promise.all([api.public.list(type, { ...filters, limit, ...only(lang) }), api.public.terms()])
+      const [page, terms] = await Promise.all([allNews({ ...filters, ...only(lang) }, limit), api.public.terms()])
       return { totalCount: page.totalCount, results: inLang(page.results, lang), terms: termsIn(terms, lang), media: mediaIn(await covers(page.results), lang) }
     },
-    JSON.stringify([type, filters, limit]),
+    JSON.stringify([filters, limit]),
   )
-  const cats = data?.terms.filter((t) => t.kind === 'category' && (!t.scope || t.scope === type)) ?? []
-  const lead = type === 'news' ? say('أخبار الحفر والصيانة والزيارات الميدانية.', 'News of drilling, repairs and field visits.') : say('إعلانات الإدارات والمكاتب.', 'Announcements from departments and offices.')
+  const cats = data?.terms.filter((t) => t.kind === 'category' && (!t.scope || t.scope === 'news' || t.scope === 'posts')) ?? []
   return (
     <>
-      <PageHead title={say(TYPE[type].many, TYPE_EN[type])} lead={lead} />
+      <PageHead title={say(TYPE.news.many, TYPE_EN.news)} lead={say('أخبار الحفر والصيانة والزيارات الميدانية، وإعلانات الإدارات والمكاتب.', 'News of drilling, repairs and field visits, and announcements from departments and offices.')} />
       <div className="pg-filters">
         <SearchBox label={say('ابحث', 'Search')} />
         <Pick name="category" label={say('التصنيف', 'Category')} all={say('كل التصنيفات', 'All categories')} options={cats.map((c) => [c.id, c.name])} />
@@ -149,7 +150,7 @@ export function NewsList({ type }: { type: 'news' | 'posts' }) {
           <More shown={data.results.length} total={data.totalCount} onMore={() => setLimit(limit + STEP)} />
         </>
       ) : (
-        <Empty filtered={filtered} title={say(`لم تُنشر ${TYPE[type].many} بعد`, `No ${TYPE_EN[type].toLowerCase()} published yet`)} />
+        <Empty filtered={filtered} title={say('لم تُنشر أخبار بعد', 'No news published yet')} />
       )}
     </>
   )
@@ -302,8 +303,8 @@ export function Search() {
   const f = useFilters()
   const q = f('q')
   const { data, error, reload } = useQuery(async () => inLang((await api.public.search(q, lang)).results, lang), q)
-  const groups = (['pages', 'news', 'posts', 'projects', 'documents'] as ContentType[])
-    .map((t) => ({ t, rows: data?.filter((x) => x.type === t) ?? [] }))
+  const groups = (['pages', 'news', 'projects', 'documents'] as ContentType[])
+    .map((t) => ({ t, rows: data?.filter((x) => (x.type === 'posts' ? 'news' : x.type) === t) ?? [] }))
     .filter((g) => g.rows.length)
   return (
     <>

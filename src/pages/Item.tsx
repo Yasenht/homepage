@@ -7,6 +7,7 @@ import { fmtDate, fmtNumber } from '../cms/format'
 import { replaceRoute, useQuery } from '../cms/hooks'
 import { DOC_KIND, DOC_KIND_EN, TYPE, TYPE_EN } from '../cms/labels'
 import { useBase, useLang, useSay } from '../cms/lang'
+import { allNews } from '../cms/news'
 import { useHead } from '../cms/site'
 import type { ContentType, Lang, ProjectFields, PublicItem, Term } from '../cms/types'
 import { NewsRow, Progress, StatusTag } from './Lists'
@@ -160,7 +161,7 @@ async function load(type: ContentType, slug: string, preview: boolean, lang: Lan
       ),
     ]),
     type === 'news' || type === 'posts'
-      ? api.public.list(type, { exclude: item.id, categoryId: f.categoryId, limit: 3, ...only(lang) })
+      ? allNews({ exclude: item.id, categoryId: f.categoryId, ...only(lang) }, 3)
       : Promise.resolve({ results: [] as PublicItem[] }),
   ])
   const related = inLang(near.results, lang)
@@ -208,14 +209,16 @@ function Article({ type, preview, item, terms, media, related }: Awaited<ReturnT
   const Back = english ? ArrowLeft : ArrowRight
   useHead({ title: f.seoTitle || f.title, description: f.seoDescription || f.summary, noindex: f.noindex || preview })
   const d = f.document
+  // Posts are listed with the news.
+  const list = type === 'posts' ? 'news' : type
   const category = terms.find((t) => t.id === f.categoryId)?.name
   const tags = f.tags.map((id) => terms.find((t) => t.id === id)?.name).filter(Boolean)
   return (
     <article className="pg-article">
       {type !== 'pages' ? (
-        <a className="pg-back" href={`${base}/${type}`}>
+        <a className="pg-back" href={`${base}/${list}`}>
           <Back size={18} strokeWidth={1.75} aria-hidden="true" />
-          {say(TYPE[type].many, TYPE_EN[type])}
+          {say(TYPE[list].many, TYPE_EN[list])}
         </a>
       ) : null}
       <header className="pg-head">

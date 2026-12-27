@@ -3,7 +3,7 @@ import Footer from '../components/Footer'
 import Header from '../components/Header'
 import Menu from '../components/Menu'
 import { useHomeLoad } from '../cms/homeLoad'
-import { useRoute } from '../cms/hooks'
+import { replaceRoute, useRoute } from '../cms/hooks'
 import { LangCtx } from '../cms/lang'
 import { Closed, setIcon, SiteCtx, siteContent, useSiteLoad } from '../cms/site'
 import type { Lang } from '../cms/types'
@@ -38,6 +38,11 @@ export default function Site() {
     document.documentElement.lang = lang
     document.documentElement.dir = english ? 'ltr' : 'rtl'
   }, [lang, english])
+  // Posts had a list of their own; its address and filters now open the news.
+  const old = section === 'posts' && !slug
+  useEffect(() => {
+    if (old) replaceRoute(`${english ? '/en' : ''}/news${query.size ? `?${query}` : ''}`)
+  }, [old, english, query])
   const site = useSiteLoad()
   const shell = useHomeLoad(lang, true)
   useEffect(() => setIcon(site?.favicon ?? ''), [site])
@@ -81,7 +86,7 @@ export default function Site() {
     page = <ItemPage key={key} type={section} slug={slug} preview={preview} />
   else if (slug && section === 'services') page = <ServicePage key={key} id={slug} preview={preview} />
   else if (slug && section === 'branches') page = <LocationPage key={key} id={slug} />
-  else if (section === 'news' || section === 'posts') page = <NewsList key={section} type={section} />
+  else if (section === 'news' || section === 'posts') page = <NewsList key="news" />
   else if (section === 'projects') page = <ProjectsList />
   else if (section === 'documents') page = <DocumentsList />
   else if (section === 'search') page = <Search />

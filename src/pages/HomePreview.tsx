@@ -11,6 +11,7 @@ import { englishHome, HOME_SECTION_EN, inLang, mediaIn, only } from '../cms/engl
 import { HOME_SECTION } from '../cms/labels'
 import { innerBase, LangCtx, useBase, useLang, useSay } from '../cms/lang'
 import { ApiError } from '../cms/http'
+import { byNewest } from '../cms/news'
 import { menuNav, siteContent, siteHref, sitePages, staffPages, useHead, useSite, type SiteInfo } from '../cms/site'
 import type { HomeConfig, HomeEntry, HomeSection, Lang, Menus, PublicItem } from '../cms/types'
 import type { Content, NavItem, Project } from '../content/types'
@@ -28,7 +29,7 @@ async function itemsFor(s: HomeSection | undefined, type: 'news' | 'posts' | 'pr
 async function latest(s: HomeSection | undefined, lang: Lang) {
   if (!s || s.mode === 'manual') return itemsFor(s, 'news', lang)
   const both = (await Promise.all([itemsFor(s, 'news', lang), itemsFor(s, 'posts', lang)])).flat()
-  return both.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.publishedAt.localeCompare(a.publishedAt)).slice(0, s.count)
+  return both.sort(byNewest).slice(0, s.count)
 }
 
 /** Until staff publish the English homepage, its built-in text shows, with the news and projects of the day. */
@@ -177,15 +178,12 @@ function body(s: HomeSection, d: Awaited<ReturnType<typeof loadHome>>, lang: Lan
         <>
           <div className="pg-rows">
             {news.map((x) => (
-              <NewsRow key={x.id} x={x} media={media} category={x.type === 'posts' ? (lang === 'en' ? 'Post' : 'منشور') : undefined} />
+              <NewsRow key={x.id} x={x} media={media} />
             ))}
           </div>
           <p className="pg-both">
             <a className="pg-btn" href={siteHref('#/news', false, lang)}>
               {lang === 'en' ? 'All news' : 'كل الأخبار'}
-            </a>
-            <a className="pg-btn" href={siteHref('#/posts', false, lang)}>
-              {lang === 'en' ? 'All posts' : 'كل المنشورات'}
             </a>
           </p>
         </>
@@ -285,7 +283,7 @@ function chrome(data: Awaited<ReturnType<typeof loadHome>>, site: SiteInfo | nul
   const withNews = (nav: NavItem[]) => {
     if (!sections.some((s) => s.id === 'news') || data.menus.header.some((l) => ['#news', '#/news'].includes(l.href))) return nav
     const at = nav.findIndex((l) => (l.href ?? `#${l.id}`) === '#contact')
-    const link = { id: 'news', label: lang === 'en' ? 'News' : 'الأخبار', hint: lang === 'en' ? 'Latest news and posts' : 'أحدث الأخبار والمنشورات', href: '#news' }
+    const link = { id: 'news', label: lang === 'en' ? 'News' : 'الأخبار', hint: lang === 'en' ? 'Latest news' : 'آخر ما نشره الجهاز', href: '#news' }
     return at < 0 ? [...nav, link] : nav.toSpliced(at, 0, link)
   }
   /** The same for buttons, which stay and lead to the full list instead. */
