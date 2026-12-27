@@ -17,6 +17,7 @@ import type { HomeConfig, HomeEntry, HomeSection, Lang, Menus, PublicItem } from
 import type { Content, NavItem, Project } from '../content/types'
 import { NewsRow } from './Lists'
 import { covers, Loading, PageProblem, toMap } from './shared'
+import { Stats } from './Stats'
 
 /** Picks the section's items: chosen ones in order, or the latest. Anything no longer public drops out. */
 async function itemsFor(s: HomeSection | undefined, type: 'news' | 'posts' | 'projects', lang: Lang) {
@@ -202,17 +203,7 @@ function body(s: HomeSection, d: Awaited<ReturnType<typeof loadHome>>, lang: Lan
         </ul>
       ) : null
     case 'stats':
-      return s.entries.length ? (
-        <dl className="pg-stats">
-          {s.entries.map((e) => (
-            <div key={e.id}>
-              <dt>{e.body}</dt>
-              <dd>{e.title}</dd>
-              {e.extra ? <dd className="pg-stats-src">{e.extra}</dd> : null}
-            </div>
-          ))}
-        </dl>
-      ) : null
+      return s.entries.length ? <Stats entries={s.entries} /> : null
     case 'gallery': {
       const pics = s.entries.filter((e) => media[e.mediaId])
       return pics.length ? (

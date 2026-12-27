@@ -849,43 +849,201 @@ html[lang='en'] .manifesto {
 .manifesto.is-revealing .w-accent {
   color: color-mix(in oklab, var(--accent) calc(22% + var(--fill, 0) * 78%), transparent);
 }
-.about-cells {
+/* The facts sit above water that moves. --surface-at is where the drops meet it. */
+.well {
+  --water: var(--sky);
+  --deep: #0d5f9f;
+  --depth: 150px;
+  --surface-at: calc(var(--depth) - 22px);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin-block-start: clamp(56px, 7vw, 96px);
+  border-radius: 20px;
+  background: linear-gradient(#e3f0fa, #cfe5f6);
+}
+.dark .well {
+  --deep: #0c4a7d;
+  background: linear-gradient(#0a2037, #0d2c4b);
+}
+.well ul {
   display: grid;
-  margin: clamp(56px, 7vw, 96px) 0 0;
-  padding: 0;
+  gap: 32px;
+  margin: 0;
+  padding: 52px 20px calc(var(--depth) + 36px);
   list-style: none;
-  border-block-start: 1px solid var(--line);
 }
-.about-cells li {
-  padding-block: 28px;
-  padding-inline: 0;
-  border-block-end: 1px solid var(--line);
+.well li {
+  padding-inline-start: 36px;
 }
-.about-cells h3 {
-  margin: 0 0 10px;
+.well h3 {
+  margin: 0;
   font-size: 1.375rem;
   font-weight: 700;
   line-height: 1.35;
+  text-wrap: balance;
 }
-.about-cells p {
-  margin: 0;
-  max-width: 38ch;
+.well p {
+  margin: 10px 0 0;
+  max-width: 34ch;
+  font-size: 1.0625rem;
+  line-height: 1.8;
   color: var(--ink-2);
+  text-wrap: pretty;
+}
+.well-water {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: -1;
+  height: var(--depth);
+}
+.well-water span {
+  position: absolute;
+  inset: 0;
+  animation: well-bob 5s ease-in-out infinite alternate;
+}
+.well-water i {
+  position: absolute;
+  inset: 0 auto -8px 0;
+  width: calc(100% + 600px);
+  background: var(--water);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='400'%3E%3Cpath d='M0%2012C75%20-4%2075%20-4%20150%2012S225%2028%20300%2012%20375%20-4%20450%2012%20525%2028%20600%2012V400H0Z'/%3E%3C/svg%3E") 0 0 / 600px 400px repeat-x;
+  animation: well-flow 9s linear infinite;
+}
+.well-water span:nth-child(1) i {
+  opacity: 0.35;
+  animation-duration: 17s;
+  animation-direction: reverse;
+}
+.well-water span:nth-child(2) {
+  animation-duration: 7s;
+  animation-delay: -3s;
+}
+.well-water span:nth-child(2) i {
+  top: 12px;
+  opacity: 0.55;
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='400'%3E%3Cpath d='M0%2010C100%2024%20200%2024%20300%2010S500%20-4%20600%2010V400H0Z'/%3E%3C/svg%3E");
+  animation-duration: 13s;
+}
+.well-water span:nth-child(3) {
+  animation-duration: 6s;
+  animation-delay: -1s;
+}
+.well-water span:nth-child(3) i {
+  top: 26px;
+  background: linear-gradient(var(--water), var(--deep));
+}
+@keyframes well-flow {
+  to {
+    transform: translateX(-600px);
+  }
+}
+@keyframes well-bob {
+  from {
+    transform: translateY(-3px);
+  }
+  to {
+    transform: translateY(5px);
+  }
+}
+.well-pipes {
+  position: absolute;
+  inset: 0 20px var(--surface-at);
+  z-index: -2;
+  display: grid;
+}
+.well-pipes span {
+  position: relative;
+}
+.well-pipes span + span {
+  display: none;
+}
+.well-pipes span::before,
+.well-pipes span::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: 8px;
+  height: 44px;
+  background: var(--accent);
+}
+.well-pipes span::after {
+  inset-block-start: 38px;
+  inset-inline-start: -5px;
+  width: 18px;
+  height: 6px;
+  border-radius: 3px;
+}
+/* As tall as the fall, so moving by its own height brings the drop to the water. */
+.well-pipes i {
+  position: absolute;
+  inset-block: 46px 0;
+  inset-inline-start: -1px;
+  width: 10px;
+  animation: well-drop 3s infinite;
+  animation-delay: calc(var(--i) * -1.05s);
+}
+.well-pipes i::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 10px;
+  border-radius: 0 50% 50%;
+  background: var(--water);
+  transform: rotate(45deg);
+}
+@keyframes well-drop {
+  0% {
+    opacity: 0;
+    transform: none;
+  }
+  25% {
+    opacity: 1;
+    transform: none;
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(100%);
+  }
+  71%,
+  100% {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+.well.is-resting * {
+  animation-play-state: paused;
 }
 @media (min-width: 900px) {
-  .about-cells {
-    grid-template-columns: repeat(3, 1fr);
-    border-block-end: 1px solid var(--line);
+  .well ul,
+  .well-pipes {
+    grid-template-columns: repeat(var(--columns), 1fr);
+    column-gap: 32px;
   }
-  .about-cells li {
-    padding: 32px 32px 36px;
-    border-block-end: 0;
+  .well ul {
+    padding: 56px 40px calc(var(--depth) + 46px);
   }
-  .about-cells li + li {
-    border-inline-start: 1px solid var(--line);
+  .well li {
+    padding-inline-start: 44px;
   }
-  .about-cells li:first-child {
-    padding-inline-start: 0;
+  .well h3 {
+    font-size: 1.625rem;
+  }
+  .well-pipes {
+    inset-inline: 40px;
+  }
+  .well-pipes span + span {
+    display: block;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .well * {
+    animation: none !important;
+  }
+  .well-pipes i {
+    display: none;
   }
 }
 

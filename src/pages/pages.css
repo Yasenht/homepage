@@ -1061,27 +1061,83 @@ a.blk-file:hover {
 .pg-links span {
   color: var(--ink-2);
 }
+@property --level {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 130px;
+}
 .pg-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 32px;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 40px 32px;
   margin: 0;
 }
 .pg-stats > div {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  container-type: inline-size;
+}
+.pg-stats dt {
+  margin-block-start: 6px;
+  font-size: 1.125rem;
+  font-weight: 600;
+  text-wrap: balance;
 }
 .pg-stats dd {
   order: -1;
   margin: 0;
-  font-size: 2.75rem;
+  font-size: clamp(1.75rem, calc(100cqi / (var(--length) * 0.62)), clamp(5rem, 8.5vw, 7.5rem));
   font-weight: 700;
-  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+.pg-stats-n {
+  position: relative;
+  display: inline-block;
+}
+/* The same digits again in the colour of water, cut to a wave that rises once and keeps moving. */
+.pg-stats-n::after {
+  content: attr(data-text) / '';
+  position: absolute;
+  inset: 0;
+  color: #2f86cc;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='300'%3E%3Cpath d='M0%208C20%200%2020%200%2040%208S60%2016%2080%208%20100%200%20120%208%20140%2016%20160%208V300H0Z'/%3E%3C/svg%3E") 0 var(--level) / 160px 300px repeat-x;
+  animation: pg-wave 3.2s linear infinite;
+  transition: --level 2s var(--ease);
+}
+.dark .pg-stats-n::after {
+  color: var(--sky);
+}
+.is-seen .pg-stats-n::after {
+  --level: 0.5em;
+}
+.is-resting .pg-stats-n::after {
+  animation-play-state: paused;
+}
+@keyframes pg-wave {
+  from {
+    mask-position: 0 var(--level);
+  }
+  to {
+    mask-position: -160px var(--level);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pg-stats-n::after {
+    --level: 0.5em;
+    animation: none;
+    transition: none;
+  }
 }
 .pg-stats .pg-stats-src {
   order: 1;
+  margin-block-start: 4px;
   font-size: 0.875rem;
   font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.6;
   color: var(--ink-2);
 }
 .pg-partners {
