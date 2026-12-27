@@ -6,7 +6,7 @@ import { useQuery } from '../../cms/hooks'
 import { CONTENT_TYPES, MESSAGE_KIND, TYPE } from '../../cms/labels'
 import type { ContentItem, Dashboard } from '../../cms/types'
 import { useAdmin } from '../ctx'
-import { Btn, Empty, Failed, Head, LinkBtn, Panel, Skeleton, StatusBadge } from '../ui'
+import { Empty, Failed, Head, LinkBtn, Panel, Skeleton, StatusBadge } from '../ui'
 
 const STAGES: [keyof Dashboard['pipeline'], string][] = [
   ['draft', 'مسودات'],
@@ -187,14 +187,6 @@ export function Overview() {
                       </li>
                     ))}
                   </ul>
-                </Panel>
-              ) : null}
-              {can('settings', 'edit') ? (
-                <Panel title="زيارات الموقع">
-                  <p className="a-soft">لا توجد أرقام لأن مصدر الإحصاءات غير مربوط.</p>
-                  <Btn small onClick={() => (window.location.hash = '/settings?tab=notify')}>
-                    إعداد الربط
-                  </Btn>
                 </Panel>
               ) : null}
             </div>
