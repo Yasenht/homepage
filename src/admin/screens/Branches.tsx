@@ -1,15 +1,17 @@
-import { useState } from 'react'
-import { ArrowDown, ArrowUp, ExternalLink, Eye, MapPin, Pencil, Plus, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowDown, ArrowUp, ExternalLink, Eye, Pencil, Plus, Trash2 } from 'lucide-react'
 import BranchMap from '../../branches/BranchMap'
 import '../../branches/branches.css'
 import { api, type BranchInput } from '../../cms/api'
-import { checkBranch, knowsPages, readPoint } from '../../cms/branches'
+import { checkBranch, knowsPages } from '../../cms/branches'
 import { toApiError, useQuery } from '../../cms/hooks'
 import { IS_DEMO } from '../../cms/http'
 import type { Branch } from '../../cms/types'
 import { useAdmin } from '../ctx'
+import type { City } from '../cities'
 import { GalleryField } from '../Media'
-import { AreaField, Badge, Btn, Dialog, Empty, Failed, Head, IconBtn, LinkBtn, move, NumberField, Panel, SelectField, Skeleton, TextField, Toggle } from '../ui'
+import { PlacePicker } from '../PlacePicker'
+import { AreaField, Badge, Btn, Dialog, Empty, Failed, Head, IconBtn, LinkBtn, move, Panel, SelectField, Skeleton, TextField, Toggle } from '../ui'
 
 type Draft = Omit<BranchInput, 'lat' | 'lng'> & { lat: number | null; lng: number | null }
 
@@ -38,11 +40,17 @@ const TEXTS = [
   ['address', 'العنوان'],
 ] as const
 
-function Edit({ b, onClose, onSaved }: { b: Draft; onClose: () => void; onSaved: () => void }) {
+function Edit({ b, cities, onClose, onSaved }: { b: Draft; cities: City[]; onClose: () => void; onSaved: () => void }) {
   const { toast, english, ask } = useAdmin()
   const [v, setV] = useState(b)
   const [phones, setPhones] = useState(b.phones.join('\n'))
-  const [place, setPlace] = useState('')
+  const [asking, setAsking] = useState(false)
+  const map = useRef<HTMLDivElement>(null)
+  const fields = useRef<HTMLDivElement>(null)
+  // The dialog opens on its first control, a city. Beside the map, writing starts at the name.
+  useEffect(() => {
+    if (window.matchMedia('(min-width: 900px)').matches) fields.current?.querySelector('input')?.focus()
+  }, [])
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const set = (x: Partial<Draft>) => setV((old) => ({ ...old, ...x }))
@@ -50,16 +58,13 @@ function Edit({ b, onClose, onSaved }: { b: Draft; onClose: () => void; onSaved:
     const changed = JSON.stringify(v) !== JSON.stringify(b) || phones !== b.phones.join('\n')
     if (!changed || (await ask({ title: 'إغلاق دون حفظ؟', body: 'ستفقد ما كتبته في هذا الموقع.', confirm: 'أغلق دون حفظ', danger: true }))) onClose()
   }
-  const paste = (text: string) => {
-    setPlace(text)
-    const p = readPoint(text)
-    if (p) set(p)
-  }
   const save = async () => {
     // Working hours are no longer asked for; the API still has the keys, so an old value is cleared.
     const next = { ...v, hours: '', hoursEn: '', phones: phones.split('\n').map((p) => p.trim()).filter(Boolean), pageHref: v.pageHref.trim() }
     const e = checkBranch(next, english)
+    if (asking) e.lat = 'اضغط «ثبّت المكان هنا» لتأكيد المكان، أو اختر مكانًا آخر.'
     setErrors(e)
+    if (e.lat) map.current?.scrollIntoView({ block: 'nearest' })
     if (Object.keys(e).length) return
     setBusy(true)
     try {
@@ -74,7 +79,6 @@ function Edit({ b, onClose, onSaved }: { b: Draft; onClose: () => void; onSaved:
       setBusy(false)
     }
   }
-  const short = /goo\.gl/.test(place)
   return (
     <Dialog
       size="wide"
@@ -90,59 +94,53 @@ function Edit({ b, onClose, onSaved }: { b: Draft; onClose: () => void; onSaved:
       }
     >
       <form
-        className="a-branch"
+        className="a-branch-split"
         onSubmit={(e) => {
           e.preventDefault()
           void save()
         }}
       >
-        <div className="a-grid">
-          {TEXTS.map(([k, label], i) => [
-            <TextField key={k} label={label} autoFocus={i === 0} value={v[k]} onChange={(x) => set({ [k]: x })} error={errors[k]} />,
-            english ? <TextField key={`${k}En`} label={`${label} بالإنجليزية`} dir="ltr" lang="en" value={v[`${k}En`]} onChange={(x) => set({ [`${k}En`]: x })} error={errors[`${k}En`]} /> : null,
-          ])}
-        </div>
-        {b.mediaIds ? (
-          <>
-            <AreaField label="الشرح" rows={5} value={v.description ?? ''} onChange={(description) => set({ description })} error={errors.description} hint="ما يقدمه هذا الموقع لمن يزوره. سطر فارغ يبدأ فقرة جديدة." />
-            {english ? <AreaField label="الشرح بالإنجليزية" dir="ltr" lang="en" rows={5} value={v.descriptionEn ?? ''} onChange={(descriptionEn) => set({ descriptionEn })} error={errors.descriptionEn} /> : null}
-            <GalleryField label="صور الموقع" value={v.mediaIds ?? []} onChange={(mediaIds) => set({ mediaIds })} />
-          </>
-        ) : null}
-        <TextField
-          label="المكان من خرائط Google"
-          dir="ltr"
-          value={place}
-          onChange={paste}
-          error={place.trim() && !readPoint(place) ? (short ? 'هذا رابط مختصر لا يحمل الإحداثيات. افتحه في المتصفح ثم انسخ الرابط الطويل.' : 'لم نجد إحداثيات في هذا النص.') : undefined}
-          hint="افتح خرائط Google على الكمبيوتر، وانقر على المكان بالزر الأيمن، ثم انسخ الإحداثيات والصقها هنا. يصلح أيضًا رابط المكان الطويل."
+        <PlacePicker
+          ref={map}
+          cities={cities}
+          value={v.lat !== null && v.lng !== null ? { lat: v.lat, lng: v.lng } : null}
+          error={errors.lat ?? errors.lng}
+          onAsking={setAsking}
+          onChange={(p) => {
+            set(p)
+            setErrors(({ lat: _lat, lng: _lng, ...rest }) => rest)
+          }}
         />
-        <div className="a-grid">
-          <NumberField label="خط العرض" step="any" value={v.lat} error={errors.lat} onChange={(lat) => set({ lat })} hint="مثال: 32.8872" />
-          <NumberField label="خط الطول" step="any" value={v.lng} error={errors.lng} onChange={(lng) => set({ lng })} hint="مثال: 13.1913" />
+        <div className="a-branch" ref={fields}>
+          <div className="a-grid">
+            {TEXTS.map(([k, label]) => [
+              <TextField key={k} label={label} value={v[k]} onChange={(x) => set({ [k]: x })} error={errors[k]} />,
+              english ? <TextField key={`${k}En`} label={`${label} بالإنجليزية`} dir="ltr" lang="en" value={v[`${k}En`]} onChange={(x) => set({ [`${k}En`]: x })} error={errors[`${k}En`]} /> : null,
+            ])}
+          </div>
+          {b.mediaIds ? (
+            <>
+              <AreaField label="الشرح" rows={5} value={v.description ?? ''} onChange={(description) => set({ description })} error={errors.description} hint="ما يقدمه هذا الموقع لمن يزوره. سطر فارغ يبدأ فقرة جديدة." />
+              {english ? <AreaField label="الشرح بالإنجليزية" dir="ltr" lang="en" rows={5} value={v.descriptionEn ?? ''} onChange={(descriptionEn) => set({ descriptionEn })} error={errors.descriptionEn} /> : null}
+              <GalleryField label="صور الموقع" value={v.mediaIds ?? []} onChange={(mediaIds) => set({ mediaIds })} />
+            </>
+          ) : null}
+          <div className="a-grid">
+            <AreaField label="الهواتف" dir="ltr" rows={2} inputMode="tel" value={phones} onChange={setPhones} error={errors.phones} hint="كل رقم في سطر." />
+            <TextField label="رابط إضافي" dir="ltr" value={v.pageHref} onChange={(pageHref) => set({ pageHref })} error={errors.pageHref} hint="اختياري. يظهر في صفحة الموقع." />
+            <SelectField
+              label="مكانه في القائمة"
+              value={v.group}
+              onChange={(g) => set({ group: g as Branch['group'] })}
+              options={[
+                ['tripoli', 'داخل طرابلس'],
+                ['outside', 'خارج طرابلس'],
+              ]}
+            />
+          </div>
+          <Toggle label="الموقع الرئيسي" hint={b.isMain ? 'لتغييره افتح الموقع الآخر واجعله رئيسيًا.' : 'يُختار أولًا عند فتح الصفحة، ويحل محل الموقع الرئيسي الحالي.'} disabled={b.isMain} checked={v.isMain} onChange={(isMain) => set({ isMain })} />
+          <Toggle label="ظاهر للزوار" checked={v.visible} onChange={(visible) => set({ visible })} />
         </div>
-        {v.lat !== null && v.lng !== null ? (
-          <p>
-            <LinkBtn small icon={MapPin} href={`https://www.google.com/maps/search/?api=1&query=${v.lat},${v.lng}`} target="_blank" rel="noopener noreferrer">
-              تأكد من المكان على الخريطة
-            </LinkBtn>
-          </p>
-        ) : null}
-        <div className="a-grid">
-          <AreaField label="الهواتف" dir="ltr" rows={2} inputMode="tel" value={phones} onChange={setPhones} error={errors.phones} hint="كل رقم في سطر." />
-          <TextField label="رابط إضافي" dir="ltr" value={v.pageHref} onChange={(pageHref) => set({ pageHref })} error={errors.pageHref} hint="اختياري. يظهر في صفحة الموقع." />
-          <SelectField
-            label="مكانه في القائمة"
-            value={v.group}
-            onChange={(g) => set({ group: g as Branch['group'] })}
-            options={[
-              ['tripoli', 'داخل طرابلس'],
-              ['outside', 'خارج طرابلس'],
-            ]}
-          />
-        </div>
-        <Toggle label="الموقع الرئيسي" hint={b.isMain ? 'لتغييره افتح الموقع الآخر واجعله رئيسيًا.' : 'يُختار أولًا عند فتح الصفحة، ويحل محل الموقع الرئيسي الحالي.'} disabled={b.isMain} checked={v.isMain} onChange={(isMain) => set({ isMain })} />
-        <Toggle label="ظاهر للزوار" checked={v.visible} onChange={(visible) => set({ visible })} />
         <button type="submit" hidden />
       </form>
     </Dialog>
@@ -251,7 +249,7 @@ export function Branches() {
           ) : null}
         </div>
       )}
-      {edit ? <Edit b={edit} onClose={() => setEdit(undefined)} onSaved={reload} /> : null}
+      {edit ? <Edit b={edit} cities={list.filter((b) => b.city).map((b) => ({ name: b.city, lat: b.lat, lng: b.lng }))} onClose={() => setEdit(undefined)} onSaved={reload} /> : null}
     </>
   )
 }
