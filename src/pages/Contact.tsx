@@ -1,13 +1,15 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { api } from '../cms/api'
 import { Places } from '../cms/Blocks'
 import { fmtDateTime } from '../cms/format'
-import { toApiError } from '../cms/hooks'
+import { setQuery, toApiError, useRoute } from '../cms/hooks'
 import type { ApiError } from '../cms/http'
 import { MESSAGE_KIND, MESSAGE_KIND_EN, MESSAGE_STATUS, MESSAGE_STATUS_EN } from '../cms/labels'
 import { useLang, useSay } from '../cms/lang'
 import { siteContent, useSite } from '../cms/site'
+import { useMyMessages } from '../cms/sent'
 import type { MessageKind } from '../cms/types'
+import MyMessages from './MyMessages'
 import { PageHead } from './shared'
 
 /** The server words its errors in Arabic. */
@@ -69,20 +71,23 @@ function Text({
   )
 }
 
-function SendForm() {
+function SendForm({ keep, onList }: { keep: (ref: string, v: typeof EMPTY) => boolean; onList: () => void }) {
   const lang = useLang()
   const say = useSay()
   const [v, setV] = useState(EMPTY)
   const [error, setError] = useState<ApiError>()
   const [busy, setBusy] = useState(false)
   const [ref, setRef] = useState('')
+  const [kept, setKept] = useState(false)
   const set = (k: keyof typeof EMPTY) => (x: string) => setV({ ...v, [k]: x })
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setBusy(true)
     setError(undefined)
     try {
-      setRef((await api.public.send(v)).ref)
+      const sent = (await api.public.send(v)).ref
+      setKept(keep(sent, v))
+      setRef(sent)
       setV(EMPTY)
     } catch (x) {
       const err = toApiError(x)
@@ -96,13 +101,24 @@ function SendForm() {
     return (
       <div className="pg-sent" role="status">
         <h2>{say('وصلت رسالتك', 'We received your message')}</h2>
-        <p>{say('احتفظ برقم المتابعة، وستحتاج معه إلى الهاتف أو البريد الذي كتبته.', 'Keep this reference number. To follow up you will need it with the phone or email you entered.')}</p>
+        <p>
+          {kept
+            ? say('تجدها مع حالتها والرد عليها في «شكاواي السابقة» على هذا الجهاز. لمتابعتها من جهاز آخر، احتفظ برقم المتابعة.', 'You will find it with its status and our reply under “My messages” on this device. To follow it up from another one, keep this reference number.')
+            : say('احتفظ برقم المتابعة، وستحتاج معه إلى الهاتف أو البريد الذي كتبته.', 'Keep this reference number. To follow up you will need it with the phone or email you entered.')}
+        </p>
         <p className="pg-ref">
           <bdi>{ref}</bdi>
         </p>
-        <button type="button" className="pg-btn" onClick={() => setRef('')}>
-          {say('أرسل رسالة أخرى', 'Send another message')}
-        </button>
+        <p className="pg-both">
+          {kept ? (
+            <button type="button" className="pg-btn is-main" onClick={onList}>
+              {say('افتح شكاواي السابقة', 'Open my messages')}
+            </button>
+          ) : null}
+          <button type="button" className="pg-btn" onClick={() => setRef('')}>
+            {say('أرسل رسالة أخرى', 'Send another message')}
+          </button>
+        </p>
       </div>
     )
   const er = lang === 'en' ? Object.fromEntries(Object.keys(error?.fields ?? {}).map((k) => [k, ERROR_EN[k] ?? 'Check this field.'])) : (error?.fields ?? {})
@@ -194,7 +210,27 @@ function Track() {
   )
 }
 
+const TABS = ['send', 'mine'] as const
+
 export default function Contact() {
+  const { query } = useRoute()
+  const tab = query.get('tab') === 'mine' ? 'mine' : 'send'
+  const [list, change] = useMyMessages()
+  const tabs = useRef<HTMLDivElement>(null)
+  const show = (t: (typeof TABS)[number]) => {
+    setQuery({ tab: t === 'mine' ? t : '' })
+    tabs.current?.querySelector<HTMLElement>(`#tab-${t}`)?.focus()
+  }
+  const onKey = (e: KeyboardEvent) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+    e.preventDefault()
+    show(e.key === 'Home' ? 'send' : e.key === 'End' ? 'mine' : tab === 'send' ? 'mine' : 'send')
+  }
+  const keep = (ref: string, v: typeof EMPTY) =>
+    change((l) => [
+      { ref, contact: v.email.trim() || v.phone.trim(), kind: v.kind, subject: v.subject.trim(), body: v.body.trim(), createdAt: new Date().toISOString(), status: 'new', replies: [], checkedAt: Date.now() },
+      ...l,
+    ])
   const s = useSite()
   const lang = useLang()
   const say = useSay()
@@ -210,8 +246,20 @@ export default function Contact() {
   return (
     <>
       <PageHead title={say('تواصل معنا', 'Contact us')} lead={say('استفسار عن مشروع أو بئر، أو شكوى، أو مقترح.', 'A question about a project or a well, a complaint or a suggestion.')} />
-      <div className="pg-split">
-        <SendForm />
+      <div className="pg-tabs" role="tablist" aria-label={say('الرسائل والشكاوى', 'Messages and complaints')} ref={tabs} onKeyDown={onKey}>
+        {TABS.map((t) => (
+          <button key={t} type="button" role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls={`panel-${t}`} tabIndex={tab === t ? 0 : -1} onClick={() => show(t)}>
+            {t === 'send' ? say('أرسل رسالة أو شكوى', 'Send a message') : say('شكاواي السابقة', 'My messages')}
+            {t === 'mine' && list.length ? <span>{list.length}</span> : null}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id="panel-mine" aria-labelledby="tab-mine" hidden={tab !== 'mine'}>
+        {tab === 'mine' ? <MyMessages list={list} change={change} onWrite={() => show('send')} /> : null}
+      </div>
+      {/* Only hidden, so that a message half written is still there on return. */}
+      <div className="pg-split" role="tabpanel" id="panel-send" aria-labelledby="tab-send" hidden={tab !== 'send'}>
+        <SendForm keep={keep} onList={() => show('mine')} />
         <div className="pg-side">
           <Track />
           <dl className="pg-facts">

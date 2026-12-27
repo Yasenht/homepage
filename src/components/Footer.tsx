@@ -45,7 +45,7 @@ export default function Footer({ t, inert }: { t: Content; inert?: boolean }) {
         <a
           className="footer-big"
           // On that page already the address stays the same, so the visitor is taken up to the form.
-          onClick={(e) => e.currentTarget.href === window.location.href && window.scrollTo({ top: 0 })}
+          onClick={(e) => e.currentTarget.href === window.location.href.split('?')[0] && window.scrollTo({ top: 0 })}
           href={form ?? (c.email ? `mailto:${c.email}` : c.phone ? c.phoneHref : undefined)}
         >
           <span id="contact-title">{c.big}</span>
