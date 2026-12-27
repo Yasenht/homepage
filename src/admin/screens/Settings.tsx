@@ -9,7 +9,7 @@ import { BLOCK, BLOCK_TYPES, CONTENT_TYPES, TYPE } from '../../cms/labels'
 import type { Settings, SettingsText } from '../../cms/types'
 import { useAdmin } from '../ctx'
 import { MediaField } from '../Media'
-import { AreaField, Badge, Btn, Empty, Failed, Head, IconBtn, NumberField, Panel, SelectField, Skeleton, Tabs, TextField, Toggle } from '../ui'
+import { AreaField, Btn, Empty, Failed, Head, IconBtn, NumberField, Panel, SelectField, Skeleton, Tabs, TextField, Toggle } from '../ui'
 
 type Tab = 'general' | 'contact' | 'seo' | 'editor' | 'notify' | 'redirects' | 'system'
 const TABS: [Tab, string][] = [
@@ -17,7 +17,7 @@ const TABS: [Tab, string][] = [
   ['contact', 'التواصل'],
   ['seo', 'محركات البحث'],
   ['editor', 'المحرر والمراجعة'],
-  ['notify', 'الإشعارات والربط'],
+  ['notify', 'الإشعارات'],
   ['redirects', 'تحويل الروابط'],
   ['system', 'الصيانة والنسخ'],
 ]
@@ -264,22 +264,17 @@ export function SettingsScreen() {
           </>
         ) : null}
         {tab === 'notify' ? (
-          <>
-            <Panel title="الإشعارات بالبريد">
-              <Toggle label="عند إرسال محتوى إلى المراجعة أو إعادته" checked={s.notifyReview} onChange={(notifyReview) => set({ notifyReview })} />
-              <Toggle label="عند وصول رسالة أو شكوى" checked={s.notifyMessages} onChange={(notifyMessages) => set({ notifyMessages })} />
-              <dl className="a-meta">
-                <dt>البريد المرسِل</dt>
-                <dd>{s.mailFrom ? <bdi>{s.mailFrom}</bdi> : 'غير مضبوط'}</dd>
-                <dt>خادم البريد</dt>
-                <dd>{s.mailHost ? <bdi>{s.mailHost}</bdi> : 'غير مضبوط'}</dd>
-              </dl>
-              <p className="a-soft">يضبط المسؤول التقني بيانات البريد على الخادم، ولا تُعدّل من هنا.</p>
-            </Panel>
-            <Panel title="إحصاءات الزيارات" action={<Badge tone={s.analyticsConnected ? 'ok' : 'mute'}>{s.analyticsConnected ? 'مربوطة' : 'غير مربوطة'}</Badge>}>
-              <p className="a-soft">يُربط المصدر على الخادم. تبقى الأرقام مخفية في اللوحة إلى أن يكتمل الربط.</p>
-            </Panel>
-          </>
+          <Panel title="الإشعارات بالبريد">
+            <Toggle label="عند إرسال محتوى إلى المراجعة أو إعادته" checked={s.notifyReview} onChange={(notifyReview) => set({ notifyReview })} />
+            <Toggle label="عند وصول رسالة أو شكوى" checked={s.notifyMessages} onChange={(notifyMessages) => set({ notifyMessages })} />
+            <dl className="a-meta">
+              <dt>البريد المرسِل</dt>
+              <dd>{s.mailFrom ? <bdi>{s.mailFrom}</bdi> : 'غير مضبوط'}</dd>
+              <dt>خادم البريد</dt>
+              <dd>{s.mailHost ? <bdi>{s.mailHost}</bdi> : 'غير مضبوط'}</dd>
+            </dl>
+            <p className="a-soft">يضبط المسؤول التقني بيانات البريد على الخادم، ولا تُعدّل من هنا.</p>
+          </Panel>
         ) : null}
         {tab === 'system' ? (
           <Panel title="وضع الصيانة">
