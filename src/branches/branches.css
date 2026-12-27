@@ -43,6 +43,8 @@
   max-width: 644px;
   margin-inline: auto;
   aspect-ratio: 644 / 624;
+  transform: perspective(1000px) rotateX(var(--lean-x, 0deg)) rotateY(var(--lean-y, 0deg));
+  transform-style: preserve-3d;
 }
 .br-map canvas {
   position: absolute;
@@ -63,7 +65,8 @@
   border: 0;
   border-radius: 999px;
   background: none;
-  transform: translate(var(--x), var(--y));
+  /* Raised above the dots, so markers shift a little more than the map when it leans. */
+  transform: translate3d(var(--x), var(--y), 26px);
   transition: transform 300ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 .br-marker.is-selected {
@@ -120,6 +123,16 @@
 .is-selected .br-ring {
   animation: br-pulse 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
+@keyframes br-ping {
+  from {
+    opacity: 0.9;
+    transform: translate(-50%, -50%) scale(0.3);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.25);
+  }
+}
 @keyframes br-pulse {
   from {
     opacity: 0.8;
@@ -164,7 +177,13 @@
     opacity: 1;
   }
   .br-marker:hover .br-dot {
-    transform: translate(-50%, -50%) scale(1.2);
+    transform: translate(-50%, -50%) scale(1.45);
+  }
+  .br-marker.is-selected:hover .br-disc {
+    transform: translate(-50%, -50%) scale(1.12);
+  }
+  .br-marker:not(.is-selected):hover .br-ring {
+    animation: br-ping 900ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 
