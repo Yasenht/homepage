@@ -271,13 +271,10 @@ function Breaking({ x }: { x: PublicItem }) {
   )
 }
 
-/** The homepage as the dashboard describes it. */
-export function ManagedHome({ data, site, lang }: { data: Awaited<ReturnType<typeof loadHome>>; site: SiteInfo | null; lang: Lang }) {
+/** Header, menu and footer links as the homepage shows them. */
+function chrome(data: Awaited<ReturnType<typeof loadHome>>, site: SiteInfo | null, lang: Lang) {
   const sections = visibleSections(data.home, data)
   const content = toContent(data, site, lang)
-  const order = sections.map((s) => s.id as string)
-  // Right below the services, or last when those are hidden.
-  if (data.branches.length) order.splice(order.indexOf('services') + 1 || order.length, 0, 'branches')
   // A menu link to a section that is not on the page would lead nowhere.
   const leads = (l: NavItem) => {
     const id = l.href?.replace('#', '') ?? l.id
@@ -293,12 +290,33 @@ export function ManagedHome({ data, site, lang }: { data: Awaited<ReturnType<typ
   }
   /** The same for buttons, which stay and lead to the full list instead. */
   const reach = (href = '#projects') => (['#projects', '#news'].includes(href) && !sections.some((x) => `#${x.id}` === href) ? siteHref(`#/${href.slice(1)}`, false, lang) : href)
-  const hero = { ...content.hero, primaryHref: reach(content.hero.primaryHref), secondaryHref: reach(content.hero.secondaryHref ?? '#contact') }
+  const t: Content = { ...content, ui: { ...content.ui, headerCtaHref: reach(content.ui.headerCtaHref) }, nav: withNews(content.nav.filter(leads)), footerNav: content.footerNav?.filter(leads) }
+  return { sections, reach, t }
+}
+
+/** The same header, menu and footer for the inner pages. Without an answer both sides show the built-in links. */
+export function innerContent(data: Awaited<ReturnType<typeof loadHome>> | null, site: SiteInfo | null, lang: Lang): Content {
+  const base = siteContent(site, lang)
+  const t = data ? chrome(data, site, lang).t : { ...base, pages: sitePages([], false, lang) }
+  const home = lang === 'en' ? '/en/' : '/'
+  // Sections are on the homepage only.
+  const away = (href: string) => (href.startsWith('#') ? `${home}${href}` : href)
+  const all = (nav: NavItem[]) => nav.map((l) => ({ ...l, href: away(l.href ?? `#${l.id}`) }))
+  return { ...t, homeHref: home, nav: all(t.nav), footerNav: t.footerNav && all(t.footerNav), pages: t.pages && all(t.pages), ui: { ...t.ui, headerCtaHref: away(t.ui.headerCtaHref ?? '#projects') } }
+}
+
+/** The homepage as the dashboard describes it. */
+export function ManagedHome({ data, site, lang }: { data: Awaited<ReturnType<typeof loadHome>>; site: SiteInfo | null; lang: Lang }) {
+  const { sections, reach, t } = chrome(data, site, lang)
+  const order = sections.map((s) => s.id as string)
+  // Right below the services, or last when those are hidden.
+  if (data.branches.length) order.splice(order.indexOf('services') + 1 || order.length, 0, 'branches')
+  const hero = { ...t.hero, primaryHref: reach(t.hero.primaryHref), secondaryHref: reach(t.hero.secondaryHref ?? '#contact') }
   return (
     <LangCtx value={lang}>
       {data.breaking ? <Breaking x={data.breaking} /> : null}
       <App
-        t={{ ...content, hero, ui: { ...content.ui, headerCtaHref: reach(content.ui.headerCtaHref) }, nav: withNews(content.nav.filter(leads)), footerNav: content.footerNav?.filter(leads) }}
+        t={{ ...t, hero }}
         order={order}
         extra={{
           ...Object.fromEntries(
@@ -311,7 +329,7 @@ export function ManagedHome({ data, site, lang }: { data: Awaited<ReturnType<typ
               ),
             ]),
           ),
-          branches: (n) => <Branches branches={data.branches} lang={lang} n={n} logo={content.brand.logo || undefined} />,
+          branches: (n) => <Branches branches={data.branches} lang={lang} n={n} logo={t.brand.logo || undefined} />,
         }}
       />
     </LangCtx>
