@@ -101,10 +101,9 @@ const PAGES: [id: string, label: string, hint: string, labelEn: string, hintEn: 
   ['news', 'الأخبار', 'من الميدان والمكاتب', 'News', 'From the field and offices'],
   ['projects', 'المشاريع', 'حفر وصيانة في المدن', 'Projects', 'Drilling and repair across towns'],
   ['documents', 'القرارات والوثائق', 'قرارات وعطاءات ونماذج', 'Decisions and documents', 'Decisions, tenders and forms'],
-  ['search', 'البحث', 'في كل المحتوى المنشور', 'Search', 'All published content'],
   ['contact', 'تواصل معنا', 'رسالة أو شكوى ومتابعتها', 'Contact', 'Messages, complaints and follow-up'],
 ]
-/** The inner pages every site has. */
+/** The inner pages every site has. Search is one too, at #/search, but the lists do not name it. */
 export const innerPages = (inner: boolean, lang: Lang): NavItem[] =>
   PAGES.map(([id, label, hint, labelEn, hintEn]) => ({ id, label: lang === 'en' ? labelEn : label, hint: lang === 'en' ? hintEn : hint, href: siteHref(`#/${id}`, inner, lang) }))
 /** Pages staff wrote, such as the organisation chart. Publishing one is enough to make it reachable. */
