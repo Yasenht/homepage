@@ -1,12 +1,11 @@
 import type { Action, ContentType, Grants, Module, Role, Scope, User } from './types'
 
-const CONTENT: ContentType[] = ['news', 'posts', 'projects', 'pages', 'documents']
+const CONTENT: ContentType[] = ['news', 'projects', 'pages', 'documents']
 const FULL: Action[] = ['view', 'create', 'edit', 'delete', 'restore', 'review', 'approve', 'publish', 'schedule', 'archive', 'export', 'purge']
 
 /** Actions that mean something for each module; the matrix shows only these. */
 export const MODULE_ACTIONS: Record<Module, Action[]> = {
   news: FULL,
-  posts: FULL,
   projects: FULL,
   pages: FULL,
   documents: FULL,
@@ -78,18 +77,6 @@ export const DEFAULT_ROLES: Role[] = [
     description: 'ينشئ الأخبار ويعدّل ما أُسند إليه ثم يرسله إلى المراجعة.',
     system: true,
     grants: grant(['news', ['view', 'create', 'edit', 'delete', 'restore'], 'own'], ['media', ['view', 'create']], ['taxonomies', ['view']]),
-  },
-  {
-    id: 'posts',
-    name: 'محرر منشورات',
-    description: 'ينشئ منشورات إدارته ويعدّل ما أُسند إليه ثم يرسله إلى المراجعة.',
-    system: true,
-    grants: grant(
-      ['posts', ['view'], 'department'],
-      ['posts', ['create', 'edit', 'delete', 'restore'], 'own'],
-      ['media', ['view', 'create']],
-      ['taxonomies', ['view']],
-    ),
   },
   {
     id: 'projects',

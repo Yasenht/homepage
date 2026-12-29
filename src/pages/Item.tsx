@@ -7,7 +7,7 @@ import { fmtDate, fmtNumber } from '../cms/format'
 import { replaceRoute, useQuery } from '../cms/hooks'
 import { DOC_KIND, DOC_KIND_EN, TYPE, TYPE_EN } from '../cms/labels'
 import { useBase, useLang, useSay } from '../cms/lang'
-import { allNews } from '../cms/news'
+import { allNews, OLD_POSTS } from '../cms/news'
 import { useHead } from '../cms/site'
 import type { ContentType, Lang, ProjectFields, PublicItem, Term } from '../cms/types'
 import { NewsRow, Progress, StatusTag } from './Lists'
@@ -160,7 +160,7 @@ async function load(type: ContentType, slug: string, preview: boolean, lang: Lan
         ].filter(Boolean),
       ),
     ]),
-    type === 'news' || type === 'posts'
+    type === 'news' || type === OLD_POSTS
       ? allNews({ exclude: item.id, categoryId: f.categoryId, ...only(lang) }, 3)
       : Promise.resolve({ results: [] as PublicItem[] }),
   ])
@@ -209,8 +209,7 @@ function Article({ type, preview, item, terms, media, related }: Awaited<ReturnT
   const Back = english ? ArrowLeft : ArrowRight
   useHead({ title: f.seoTitle || f.title, description: f.seoDescription || f.summary, noindex: f.noindex || preview })
   const d = f.document
-  // Posts are listed with the news.
-  const list = type === 'posts' ? 'news' : type
+  const list = type === OLD_POSTS ? 'news' : type
   const category = terms.find((t) => t.id === f.categoryId)?.name
   const tags = f.tags.map((id) => terms.find((t) => t.id === id)?.name).filter(Boolean)
   return (

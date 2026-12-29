@@ -5,7 +5,7 @@ import { Picture, type MediaMap } from '../cms/Blocks'
 import { fmtDate, fmtNumber, plural } from '../cms/format'
 import { setQuery, useDebounced, useQuery, useRoute } from '../cms/hooks'
 import { inLang, mediaIn, only, termsIn } from '../cms/english'
-import { allNews } from '../cms/news'
+import { allNews, OLD_POSTS } from '../cms/news'
 import { DOC_KIND, DOC_KIND_EN, PROJECT_STATUS, PROJECT_STATUS_EN, TYPE, TYPE_EN } from '../cms/labels'
 import { useBase, useLang, useSay } from '../cms/lang'
 import type { ContentType, DocumentKind, ProjectStatus, PublicItem } from '../cms/types'
@@ -102,7 +102,6 @@ export function NewsRow({ x, media, category, big }: { x: PublicItem; media: Med
   )
 }
 
-/** News and posts together. */
 export function NewsList() {
   const lang = useLang()
   const say = useSay()
@@ -117,7 +116,7 @@ export function NewsList() {
     },
     JSON.stringify([filters, limit]),
   )
-  const cats = data?.terms.filter((t) => t.kind === 'category' && (!t.scope || t.scope === 'news' || t.scope === 'posts')) ?? []
+  const cats = data?.terms.filter((t) => t.kind === 'category' && (!t.scope || t.scope === 'news')) ?? []
   return (
     <>
       <PageHead title={say(TYPE.news.many, TYPE_EN.news)} lead={say('أخبار الحفر والصيانة والزيارات الميدانية، وإعلانات الإدارات والمكاتب.', 'News of drilling, repairs and field visits, and announcements from departments and offices.')} />
@@ -304,7 +303,7 @@ export function Search() {
   const q = f('q')
   const { data, error, reload } = useQuery(async () => inLang((await api.public.search(q, lang)).results, lang), q)
   const groups = (['pages', 'news', 'projects', 'documents'] as ContentType[])
-    .map((t) => ({ t, rows: data?.filter((x) => (x.type === 'posts' ? 'news' : x.type) === t) ?? [] }))
+    .map((t) => ({ t, rows: data?.filter((x) => (x.type === OLD_POSTS ? 'news' : x.type) === t) ?? [] }))
     .filter((g) => g.rows.length)
   return (
     <>

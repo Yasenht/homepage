@@ -31,9 +31,9 @@ import type {
   User,
 } from './types'
 
-const KEY = 'jehaz-cms-demo-v1'
+const KEY = 'jehaz-cms-demo-v2'
 const SESSION = 'jehaz-cms-session'
-const TYPES: ContentType[] = ['news', 'posts', 'projects', 'pages', 'documents']
+const TYPES: ContentType[] = ['news', 'projects', 'pages', 'documents']
 
 /** Every entry carries the keys of its page, always in this order: the dashboard compares drafts as text. */
 const withPages = (h: HomeConfig): HomeConfig => ({

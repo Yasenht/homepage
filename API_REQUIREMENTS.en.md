@@ -201,18 +201,18 @@ A permission is a module and an action, mapped to a scope. **A missing permissio
 | `department` | Any of the above, or the record's `departmentId` equals the user's department and is not empty |
 | `all` | Always |
 
-- Scopes apply to news, posts, projects, pages, documents and messages. Records in the other modules have no owner, so holding the permission is enough.
+- Scopes apply to news, projects, pages, documents and messages. Records in the other modules have no owner, so holding the permission is enough.
 - Lists, counts, the calendar and exports return only the records the user may view.
 - `overrides` are exceptions for individual users: `scope: "none"` removes a permission, and any other scope replaces the role's scope. Each override has a `reason`.
 - Nobody can grant a permission they do not hold, whether through a role or an override.
 - Users cannot deactivate their own account or change their own role, and the `sysadmin` role cannot be edited. Both return 409.
 - `export`: CSV files are created in the browser from the same list endpoint, in batches of 100. The frontend has no PDF or Excel export.
 
-The ten initial roles are in [Appendix A](#appendix-a-default-permissions).
+The nine initial roles are in [Appendix A](#appendix-a-default-permissions).
 
 ## 6. Content, review and publishing
 
-`:type` is one of `news, posts, projects, pages, documents`.
+`:type` is one of `news, projects, pages, documents`.
 
 ### Core idea
 
@@ -593,7 +593,7 @@ These are suggestions from the frontend side. The decision belongs to the backen
 ## 15. Acceptance tests
 
 - [ ] The server runs with PostgreSQL while MongoDB is offline, and closes its connection cleanly.
-- [ ] A post with an Arabic title, an image, a link and a location is unchanged after a restart.
+- [ ] A news item with an Arabic title, an image, a link and a location is unchanged after a restart.
 - [ ] A forced failure in the middle of publishing leaves no partial version, notification or redirect.
 - [ ] A news contributor gets 403 when editing someone else's article by direct request, and does not see it in the list.
 - [ ] A visitor gets 404 for a draft's link and 401 for it with `preview=true`, and the draft does not appear in search.
@@ -619,20 +619,16 @@ These are suggestions from the frontend side. The decision belongs to the backen
 
 | Role | Arabic name | `id` | Modules | Actions | Scope |
 |---|---|---|---|---|---|
-| System Administrator | مدير النظام | `sysadmin` | `news` `posts` `projects` `pages` `documents` `home` `menus` `media` `messages` `taxonomies` `branches` `users` `roles` `settings` `activity` | `*` | `all` |
-| Site Administrator | مدير الموقع | `siteadmin` | `news` `posts` `projects` `pages` `documents` `home` `menus` `media` `taxonomies` `branches` `messages` `activity` | `*` | `all` |
+| System Administrator | مدير النظام | `sysadmin` | `news` `projects` `pages` `documents` `home` `menus` `media` `messages` `taxonomies` `branches` `users` `roles` `settings` `activity` | `*` | `all` |
+| Site Administrator | مدير الموقع | `siteadmin` | `news` `projects` `pages` `documents` `home` `menus` `media` `taxonomies` `branches` `messages` `activity` | `*` | `all` |
 | Site Administrator | مدير الموقع | `siteadmin` | `settings` | `view` | `all` |
-| Editor-in-Chief | رئيس التحرير | `chief` | `news` `posts` `projects` `pages` `documents` | `view` `edit` `review` `approve` `publish` `schedule` `archive` `export` | `all` |
+| Editor-in-Chief | رئيس التحرير | `chief` | `news` `projects` `pages` `documents` | `view` `edit` `review` `approve` `publish` `schedule` `archive` `export` | `all` |
 | Editor-in-Chief | رئيس التحرير | `chief` | `home` | `*` | `all` |
 | Editor-in-Chief | رئيس التحرير | `chief` | `media` `taxonomies` `branches` | `view` `create` `edit` | `all` |
 | Editor-in-Chief | رئيس التحرير | `chief` | `activity` | `view` | `all` |
 | News Contributor | محرر أخبار | `news` | `news` | `view` `create` `edit` `delete` `restore` | `own` |
 | News Contributor | محرر أخبار | `news` | `media` | `view` `create` | `all` |
 | News Contributor | محرر أخبار | `news` | `taxonomies` | `view` | `all` |
-| Posts Contributor | محرر منشورات | `posts` | `posts` | `view` | `department` |
-| Posts Contributor | محرر منشورات | `posts` | `posts` | `create` `edit` `delete` `restore` | `own` |
-| Posts Contributor | محرر منشورات | `posts` | `media` | `view` `create` | `all` |
-| Posts Contributor | محرر منشورات | `posts` | `taxonomies` | `view` | `all` |
 | Project Officer | مسؤول مشاريع | `projects` | `projects` | `view` `export` | `all` |
 | Project Officer | مسؤول مشاريع | `projects` | `projects` | `create` `edit` | `department` |
 | Project Officer | مسؤول مشاريع | `projects` | `media` | `view` `create` | `all` |
@@ -643,7 +639,7 @@ These are suggestions from the frontend side. The decision belongs to the backen
 | Page Editor | محرر صفحات | `pages` | `media` | `view` `create` | `all` |
 | Media Manager | مسؤول وسائط | `media` | `media` | `*` | `all` |
 | Communications Officer | مسؤول تواصل | `comms` | `messages` | `*` | `department` |
-| Viewer | مشاهد | `viewer` | `news` `posts` `projects` `pages` `documents` | `view` `export` | `all` |
+| Viewer | مشاهد | `viewer` | `news` `projects` `pages` `documents` | `view` `export` | `all` |
 | Viewer | مشاهد | `viewer` | `activity` | `view` | `all` |
 
 Actions available in each module:
@@ -651,7 +647,6 @@ Actions available in each module:
 | Module | Actions |
 |---|---|
 | `news` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` `purge` |
-| `posts` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` `purge` |
 | `projects` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` `purge` |
 | `pages` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` `purge` |
 | `documents` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` `purge` |
@@ -671,7 +666,7 @@ Actions available in each module:
 Copied from `src/cms/types.ts` in the frontend project. Any change must be made in both places.
 
 ```ts
-export type ContentType = 'news' | 'posts' | 'pages' | 'projects' | 'documents'
+export type ContentType = 'news' | 'pages' | 'projects' | 'documents'
 
 /** Languages of the public site. */
 export type Lang = 'ar' | 'en'

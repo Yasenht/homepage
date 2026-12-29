@@ -226,7 +226,7 @@ export function ContentList({ type }: { type: ContentType }) {
             options={[['live', 'ظاهر على الموقع'], ...(['draft', 'in_review', 'changes_requested', 'scheduled', 'published', 'unpublished'] as const).map((s): [string, string] => [s, STATUS[s]])]}
           />
         ) : null}
-        {type === 'news' || type === 'posts' ? (
+        {type === 'news' ? (
           <FilterSelect
             label="التصنيف"
             all="كل التصنيفات"

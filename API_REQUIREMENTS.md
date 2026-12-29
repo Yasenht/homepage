@@ -199,18 +199,18 @@ Content-Type: application/json
 | `department` | ما سبق، أو `departmentId` للسجل يساوي إدارة المستخدم وليس فارغًا |
 | `all` | دائمًا |
 
-- يُطبق النطاق على الأخبار والمنشورات والمشاريع والصفحات والوثائق والرسائل. باقي الوحدات بلا مالك، فوجود الصلاحية يكفي.
+- يُطبق النطاق على الأخبار والمشاريع والصفحات والوثائق والرسائل. باقي الوحدات بلا مالك، فوجود الصلاحية يكفي.
 - القوائم والأعداد والتقويم والتصدير تعيد السجلات المسموح بعرضها وحدها.
 - `overrides` استثناءات فردية: `scope: "none"` يسحب الصلاحية، وأي نطاق آخر يحل محل نطاق الدور. لكل استثناء `reason`.
 - لا يمنح أحد صلاحية لا يملكها، لا عبر دور ولا عبر استثناء.
 - لا يوقف المستخدم حسابه ولا يغيّر دوره بنفسه، ودور `sysadmin` لا يُعدّل: كلاهما 409.
 - `export`: تصدير CSV يتم في المتصفح من مسار القائمة نفسه، على دفعات من 100. تصدير PDF وExcel غير موجود في الواجهة.
 
-الأدوار العشرة الابتدائية في [الملحق أ](#ملحق-أ-الصلاحيات-الافتراضية).
+الأدوار التسعة الابتدائية في [الملحق أ](#ملحق-أ-الصلاحيات-الافتراضية).
 
 ## 6. المحتوى والمراجعة والنشر
 
-`:type` واحد من `news, posts, projects, pages, documents`.
+`:type` واحد من `news, projects, pages, documents`.
 
 ### الفكرة الأساسية
 
@@ -591,7 +591,7 @@ POST /public/messages
 ## 15. اختبارات القبول
 
 - [ ] يعمل الخادم مع PostgreSQL وMongoDB متوقفة، ويغلق الاتصال بسلام.
-- [ ] منشور بعنوان عربي وصورة ورابط وموقع يبقى كما هو بعد إعادة التشغيل.
+- [ ] خبر بعنوان عربي وصورة ورابط وموقع يبقى كما هو بعد إعادة التشغيل.
 - [ ] فشل متعمد وسط إجراء النشر لا يترك نسخة أو إشعارًا أو تحويلًا جزئيًا.
 - [ ] محرر الأخبار يتلقى 403 عند تعديل خبر غيره بطلب مباشر، ولا يراه في القائمة.
 - [ ] الزائر يتلقى 404 لمسودة برابطها، و401 لها بـ`preview=true`، ولا تظهر في البحث.
@@ -617,20 +617,16 @@ POST /public/messages
 
 | الدور | `id` | الوحدات | الإجراءات | النطاق |
 |---|---|---|---|---|
-| مدير النظام | `sysadmin` | `news` `posts` `projects` `pages` `documents` `home` `menus` `media` `messages` `taxonomies` `branches` `users` `roles` `settings` `activity` | `*` | `all` |
-| مدير الموقع | `siteadmin` | `news` `posts` `projects` `pages` `documents` `home` `menus` `media` `taxonomies` `branches` `messages` `activity` | `*` | `all` |
+| مدير النظام | `sysadmin` | `news` `projects` `pages` `documents` `home` `menus` `media` `messages` `taxonomies` `branches` `users` `roles` `settings` `activity` | `*` | `all` |
+| مدير الموقع | `siteadmin` | `news` `projects` `pages` `documents` `home` `menus` `media` `taxonomies` `branches` `messages` `activity` | `*` | `all` |
 | مدير الموقع | `siteadmin` | `settings` | `view` | `all` |
-| رئيس التحرير | `chief` | `news` `posts` `projects` `pages` `documents` | `view` `edit` `review` `approve` `publish` `schedule` `archive` `export` | `all` |
+| رئيس التحرير | `chief` | `news` `projects` `pages` `documents` | `view` `edit` `review` `approve` `publish` `schedule` `archive` `export` | `all` |
 | رئيس التحرير | `chief` | `home` | `*` | `all` |
 | رئيس التحرير | `chief` | `media` `taxonomies` `branches` | `view` `create` `edit` | `all` |
 | رئيس التحرير | `chief` | `activity` | `view` | `all` |
 | محرر أخبار | `news` | `news` | `view` `create` `edit` `delete` `restore` | `own` |
 | محرر أخبار | `news` | `media` | `view` `create` | `all` |
 | محرر أخبار | `news` | `taxonomies` | `view` | `all` |
-| محرر منشورات | `posts` | `posts` | `view` | `department` |
-| محرر منشورات | `posts` | `posts` | `create` `edit` `delete` `restore` | `own` |
-| محرر منشورات | `posts` | `media` | `view` `create` | `all` |
-| محرر منشورات | `posts` | `taxonomies` | `view` | `all` |
 | مسؤول مشاريع | `projects` | `projects` | `view` `export` | `all` |
 | مسؤول مشاريع | `projects` | `projects` | `create` `edit` | `department` |
 | مسؤول مشاريع | `projects` | `media` | `view` `create` | `all` |
@@ -641,7 +637,7 @@ POST /public/messages
 | محرر صفحات | `pages` | `media` | `view` `create` | `all` |
 | مسؤول وسائط | `media` | `media` | `*` | `all` |
 | مسؤول تواصل | `comms` | `messages` | `*` | `department` |
-| مشاهد | `viewer` | `news` `posts` `projects` `pages` `documents` | `view` `export` | `all` |
+| مشاهد | `viewer` | `news` `projects` `pages` `documents` | `view` `export` | `all` |
 | مشاهد | `viewer` | `activity` | `view` | `all` |
 
 الإجراءات الموجودة لكل وحدة:
@@ -649,7 +645,6 @@ POST /public/messages
 | الوحدة | الإجراءات |
 |---|---|
 | `news` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` `purge` |
-| `posts` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` `purge` |
 | `projects` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` `purge` |
 | `pages` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` `purge` |
 | `documents` | `view` `create` `edit` `delete` `restore` `review` `approve` `publish` `schedule` `archive` `export` `purge` |
@@ -669,7 +664,7 @@ POST /public/messages
 منقولة من `src/cms/types.ts` في مشروع الواجهة، وأي تغيير يتم في الملفين معًا.
 
 ```ts
-export type ContentType = 'news' | 'posts' | 'pages' | 'projects' | 'documents'
+export type ContentType = 'news' | 'pages' | 'projects' | 'documents'
 
 /** Languages of the public site. */
 export type Lang = 'ar' | 'en'

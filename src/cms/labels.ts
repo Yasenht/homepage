@@ -13,11 +13,10 @@ import type {
   TermKind,
 } from './types'
 
-export const CONTENT_TYPES: ContentType[] = ['news', 'posts', 'projects', 'pages', 'documents']
+export const CONTENT_TYPES: ContentType[] = ['news', 'projects', 'pages', 'documents']
 
 export const TYPE: Record<ContentType, { many: string; one: string; add: string; empty: string }> = {
   news: { many: 'الأخبار', one: 'خبر', add: 'خبر جديد', empty: 'اكتب أول خبر وأرسله إلى المراجعة.' },
-  posts: { many: 'المنشورات', one: 'منشور', add: 'منشور جديد', empty: 'أضف إعلانًا أو منشورًا باسم إدارتك.' },
   projects: { many: 'المشاريع', one: 'مشروع', add: 'مشروع جديد', empty: 'أضف مشروعًا مع موقعه ومراحله ونسبة إنجازه.' },
   pages: { many: 'الصفحات', one: 'صفحة', add: 'صفحة جديدة', empty: 'أنشئ صفحة ثابتة مثل «الهيكل التنظيمي».' },
   documents: {
@@ -99,7 +98,6 @@ export const HOME_SECTION: Record<HomeSectionId, string> = {
 
 export const MODULE: Record<Module, string> = {
   news: 'الأخبار',
-  posts: 'المنشورات',
   projects: 'المشاريع',
   pages: 'الصفحات',
   documents: 'القرارات والوثائق',
@@ -133,7 +131,7 @@ export const ACTION: Record<Action, string> = {
 export const SCOPE: Record<Scope, string> = { own: 'ما يخصه', department: 'إدارته', all: 'الكل' }
 
 /** What English visitors read; the dashboard is Arabic only. */
-export const TYPE_EN: Record<ContentType, string> = { news: 'News', posts: 'Posts', projects: 'Projects', pages: 'Pages', documents: 'Decisions and documents' }
+export const TYPE_EN: Record<ContentType, string> = { news: 'News', projects: 'Projects', pages: 'Pages', documents: 'Decisions and documents' }
 export const PROJECT_STATUS_EN: Record<ProjectStatus, string> = { planned: 'Planned', ongoing: 'Under way', completed: 'Completed', stopped: 'Stopped' }
 export const DOC_KIND_EN: Record<DocumentKind, string> = {
   decision: 'Decision',

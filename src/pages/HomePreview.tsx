@@ -11,7 +11,7 @@ import { englishHome, HOME_SECTION_EN, inLang, mediaIn, only } from '../cms/engl
 import { HOME_SECTION } from '../cms/labels'
 import { innerBase, LangCtx, useBase, useLang, useSay } from '../cms/lang'
 import { ApiError } from '../cms/http'
-import { byNewest } from '../cms/news'
+import { byNewest, oldPosts } from '../cms/news'
 import { menuNav, siteContent, siteHref, sitePages, staffPages, useHead, useSite, type SiteInfo } from '../cms/site'
 import type { HomeConfig, HomeEntry, HomeSection, Lang, Menus, PublicItem } from '../cms/types'
 import type { Content, NavItem, Project } from '../content/types'
@@ -20,17 +20,18 @@ import { covers, Loading, PageProblem, toMap } from './shared'
 import { Stats } from './Stats'
 
 /** Picks the section's items: chosen ones in order, or the latest. Anything no longer public drops out. */
-async function itemsFor(s: HomeSection | undefined, type: 'news' | 'posts' | 'projects', lang: Lang) {
+async function itemsFor(s: HomeSection | undefined, type: 'news' | 'projects', lang: Lang) {
   if (!s?.visible) return []
   const q = s.mode === 'manual' ? { ids: s.itemIds.join(',') || 'none', limit: 12 } : { limit: s.count, ...(type === 'news' ? { onHome: true } : {}) }
   return inLang((await api.public.list(type, { ...q, ...only(lang) })).results, lang)
 }
 
-/** What is new: news and posts together, pinned first and then by date. Staff who choose by hand choose from the news. */
+/** What is new, pinned first and then by date. */
 async function latest(s: HomeSection | undefined, lang: Lang) {
   if (!s || s.mode === 'manual') return itemsFor(s, 'news', lang)
-  const both = (await Promise.all([itemsFor(s, 'news', lang), itemsFor(s, 'posts', lang)])).flat()
-  return both.sort(byNewest).slice(0, s.count)
+  if (!s.visible) return []
+  const [news, old] = await Promise.all([itemsFor(s, 'news', lang), oldPosts({ limit: s.count, ...only(lang) })])
+  return [...news, ...inLang(old.results, lang)].sort(byNewest).slice(0, s.count)
 }
 
 /** Until staff publish the English homepage, its built-in text shows, with the news and projects of the day. */
