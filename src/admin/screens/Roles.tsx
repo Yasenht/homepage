@@ -3,13 +3,14 @@ import { ChevronDown, Plus } from 'lucide-react'
 import { api } from '../../cms/api'
 import { setQuery, toApiError, useQuery, useRoute } from '../../cms/hooks'
 import { ACTION, MODULE, SCOPE } from '../../cms/labels'
+import { OLD_POSTS } from '../../cms/news'
 import { actionsOf, isFinal, SCOPED } from '../../cms/permissions'
 import type { Action, Grants, Module, Role, Scope } from '../../cms/types'
 import { useAdmin } from '../ctx'
 import { Badge, Btn, Failed, FilterSelect, Head, Panel, Skeleton, TextField, Toggle } from '../ui'
 
 const GROUPS: [string, Module[]][] = [
-  ['المحتوى', ['news', 'posts', 'projects', 'pages', 'documents']],
+  ['المحتوى', ['news', 'projects', 'pages', 'documents']],
   ['الموقع', ['home', 'menus', 'media', 'taxonomies', 'branches']],
   ['التواصل والنظام', ['messages', 'users', 'roles', 'settings', 'activity']],
 ]
@@ -224,12 +225,13 @@ export function Roles() {
   const { data, error, reload } = useQuery(api.roles.list, 'roles')
   if (error) return <Failed error={error} retry={reload} />
   if (!data) return <Skeleton rows={8} />
+  const roles = data.filter((r) => r.id !== OLD_POSTS)
   const blank: Role = { id: '', name: '', description: '', system: false, grants: {} }
-  const role = picked === 'new' ? blank : (data.find((r) => r.id === picked) ?? data[0])
+  const role = picked === 'new' ? blank : (roles.find((r) => r.id === picked) ?? roles[0])
   return (
     <>
       <Head title="الأدوار والصلاحيات" lead="كل دور يحدد ما يراه صاحبه وما يستطيع فعله، وعلى أي محتوى.">
-        <FilterSelect label="الدور" value={role.id} onChange={(r) => setQuery({ role: r })} options={[...(role.id ? [] : ([['', 'دور جديد']] as [string, string][])), ...data.map((r): [string, string] => [r.id, r.name])]} />
+        <FilterSelect label="الدور" value={role.id} onChange={(r) => setQuery({ role: r })} options={[...(role.id ? [] : ([['', 'دور جديد']] as [string, string][])), ...roles.map((r): [string, string] => [r.id, r.name])]} />
         {can('roles', 'create') ? (
           <Btn icon={Plus} onClick={() => setQuery({ role: 'new' })}>
             دور جديد
@@ -239,7 +241,7 @@ export function Roles() {
       <Edit
         key={`${role.id}/${JSON.stringify(role)}`}
         role={role}
-        roles={data}
+        roles={roles}
         onDone={(id) => {
           setQuery({ role: id ?? '' })
           void reload()

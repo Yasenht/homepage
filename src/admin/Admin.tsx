@@ -14,7 +14,6 @@ import {
   ListTree,
   LogOut,
   MapPin,
-  Megaphone,
   Menu as MenuIcon,
   MessageSquare,
   Moon,
@@ -66,7 +65,6 @@ interface NavLink {
 
 const TYPE_ICON: Record<ContentType, LucideIcon> = {
   news: Newspaper,
-  posts: Megaphone,
   projects: Wrench,
   pages: FileText,
   documents: FolderOpen,
@@ -224,7 +222,9 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
     },
   ]
 
-  const [a = '', b] = parts
+  // Posts are news now; old links in the activity log and the notices keep their ids.
+  const a = parts[0] === 'posts' ? 'news' : (parts[0] ?? '')
+  const b = parts[1]
   const type = CONTENT_TYPES.find((t) => t === a)
   const module = type ?? (['home', 'menus', 'branches', 'media', 'taxonomies', 'messages', 'users', 'roles', 'activity', 'settings'].includes(a) ? (a as Module) : undefined)
   let screen = (

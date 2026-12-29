@@ -183,7 +183,6 @@ export function seed(): DB {
     user('siteadmin', 'مدير الموقع (تجريبي)', 'siteadmin', 'dep-media'),
     user('chief', 'رئيس التحرير (تجريبي)', 'chief', 'dep-media'),
     user('news', 'محرر أخبار (تجريبي)', 'news', 'dep-media'),
-    user('posts', 'محرر منشورات (تجريبي)', 'posts', 'dep-admin'),
     user('projects', 'مسؤول مشاريع (تجريبي)', 'projects', 'dep-tech'),
     user('pages', 'محرر صفحات (تجريبي)', 'pages', 'dep-media'),
     user('media', 'مسؤول وسائط (تجريبي)', 'media', 'dep-media'),
@@ -195,7 +194,7 @@ export function seed(): DB {
     { id: 'cat-field', kind: 'category', name: 'أعمال ميدانية', nameEn: 'Field work', scope: 'news' },
     { id: 'cat-meet', kind: 'category', name: 'لقاءات وزيارات', nameEn: 'Meetings and visits', scope: 'news' },
     { id: 'cat-lab', kind: 'category', name: 'مختبر تحليل المياه', nameEn: 'Water lab', scope: '' },
-    { id: 'cat-ann', kind: 'category', name: 'إعلانات', nameEn: 'Announcements', scope: 'posts' },
+    { id: 'cat-ann', kind: 'category', name: 'إعلانات', nameEn: 'Announcements', scope: 'news' },
     { id: 'tag-return', kind: 'tag', name: 'عودة الحياة', nameEn: 'Return of Life', scope: '' },
     { id: 'tag-pumps', kind: 'tag', name: 'مضخات غاطسة', nameEn: 'Submersible pumps', scope: '' },
     { id: 'reg-west', kind: 'region', name: 'المنطقة الغربية', nameEn: 'Western Region', scope: '' },
@@ -404,7 +403,7 @@ export function seed(): DB {
       ],
     },
   )
-  add('posts', 'water-lab', 'draft', 'posts', 30, {
+  add('news', 'water-lab', 'draft', 'news', 30, {
     title: 'مختبر تحليل المياه',
     summary: ar.services.items[3].body,
     categoryId: 'cat-lab',
@@ -524,7 +523,7 @@ export function seed(): DB {
     analyticsConnected: false,
     requireTwoFactor: false,
     separateApprover: false,
-    allowedBlocks: { news: all, posts: all, projects: all, pages: all, documents: ['paragraph', 'heading', 'list', 'table', 'file'] },
+    allowedBlocks: { news: all, projects: all, pages: all, documents: ['paragraph', 'heading', 'list', 'table', 'file'] },
   }
 
   const messages: Message[] = [

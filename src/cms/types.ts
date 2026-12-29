@@ -1,6 +1,6 @@
 /** Shared contract types. API_REQUIREMENTS.md documents the same shapes; change both together. */
 
-export type ContentType = 'news' | 'posts' | 'pages' | 'projects' | 'documents'
+export type ContentType = 'news' | 'pages' | 'projects' | 'documents'
 
 /** Languages of the public site. */
 export type Lang = 'ar' | 'en'

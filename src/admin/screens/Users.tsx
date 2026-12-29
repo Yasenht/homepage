@@ -5,6 +5,7 @@ import { fmtAgo } from '../../cms/format'
 import { toApiError, useQuery } from '../../cms/hooks'
 import type { ApiError } from '../../cms/http'
 import { ACTION, MODULE, SCOPE } from '../../cms/labels'
+import { OLD_POSTS } from '../../cms/news'
 import { actionsOf } from '../../cms/permissions'
 import type { Action, Module, Override, Role, User } from '../../cms/types'
 import { useAdmin } from '../ctx'
@@ -98,7 +99,7 @@ function Edit({ u, roles, onClose, onDone }: { u: Partial<User>; roles: Role[]; 
           disabled={u.id === session.user.id}
           value={v.roleId ?? ''}
           onChange={(roleId) => setV({ ...v, roleId })}
-          options={roles.map((r) => [r.id, r.name])}
+          options={roles.filter((r) => r.id !== OLD_POSTS || r.id === u.roleId).map((r) => [r.id, r.name])}
           error={er.roleId}
           hint={roles.find((r) => r.id === v.roleId)?.description}
         />

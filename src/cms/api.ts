@@ -55,6 +55,11 @@ export type NewAccount = { user: User; temporaryPassword: string }
 /** Without an id it is a new branch. */
 export type BranchInput = Omit<Branch, 'id'> & { id?: string }
 
+/** Until the server turns the old posts into news (see `news.ts`), the dashboard leaves them out and their categories count as news. */
+const isOld = (x: { type?: string; module?: string }) => (x.type ?? x.module) === 'posts'
+const current = <T extends { type?: string; module?: string }>(list: T[]) => list.filter((x) => !isOld(x))
+const newsTerms = (list: Term[]) => list.map((t) => ((t.scope as string) === 'posts' ? { ...t, scope: 'news' as const } : t))
+
 export const api = {
   auth: {
     login: (email: string, password: string) => post<LoginResult>('/auth/login', { email, password }),
@@ -70,7 +75,10 @@ export const api = {
     sessions: () => get<{ id: string; device: string; lastSeen: string; current: boolean }[]>('/auth/sessions'),
     endSession: (id: string) => del<null>(`/auth/sessions/${id}`),
   },
-  dashboard: () => get<Dashboard>('/admin/dashboard'),
+  dashboard: async () => {
+    const d = await get<Dashboard>('/admin/dashboard')
+    return { ...d, counts: current(d.counts), waiting: current(d.waiting), mine: current(d.mine), upcoming: current(d.upcoming) }
+  },
   content: {
     list: (type: ContentType, q: Query = {}) => get<Page<ContentItem>>(`/admin/content/${type}`, q),
     get: (type: ContentType, id: string) =>
@@ -88,8 +96,11 @@ export const api = {
     lock: (type: ContentType, id: string) => post<{ lockedBy: string }>(`/admin/content/${type}/${id}/lock`),
     unlock: (type: ContentType, id: string) => del<null>(`/admin/content/${type}/${id}/lock`),
   },
-  reviews: () => get<Page<ContentItem>>('/admin/reviews'),
-  calendar: (from: string, to: string) => get<ContentItem[]>('/admin/calendar', { from, to }),
+  reviews: async () => {
+    const page = await get<Page<ContentItem>>('/admin/reviews')
+    return { ...page, results: current(page.results) }
+  },
+  calendar: async (from: string, to: string) => current(await get<ContentItem[]>('/admin/calendar', { from, to })),
   home: {
     get: (lang: Lang) => get<HomeState>(of('/admin/home', lang)),
     save: (lang: Lang, draft: HomeConfig, version: number) => put<HomeState>(of('/admin/home', lang), { draft, version }),
@@ -122,7 +133,7 @@ export const api = {
     remove: (id: string) => del<null>(`/admin/messages/${id}`),
   },
   terms: {
-    list: () => get<Term[]>('/admin/taxonomies'),
+    list: async () => newsTerms(await get<Term[]>('/admin/taxonomies')),
     save: (t: Omit<Term, 'id'> & { id?: string }) =>
       t.id ? patch<Term>(`/admin/taxonomies/${t.id}`, t) : post<Term>('/admin/taxonomies', t),
     remove: (id: string) => del<null>(`/admin/taxonomies/${id}`),
@@ -134,7 +145,7 @@ export const api = {
     remove: (id: string) => del<null>(`/admin/branches/${id}`),
   },
   users: {
-    list: () => get<User[]>('/admin/users'),
+    list: async () => (await get<User[]>('/admin/users')).map((u) => ({ ...u, overrides: current(u.overrides) })),
     /** Names only; every signed-in member of staff may read it. */
     names: () => get<Person[]>('/admin/users/names'),
     create: (u: Partial<User>) => post<NewAccount>('/admin/users', u),
@@ -149,7 +160,10 @@ export const api = {
     save: (r: Partial<Role>) => (r.id ? patch<Role>(`/admin/roles/${r.id}`, r) : post<Role>('/admin/roles', r)),
     remove: (id: string) => del<null>(`/admin/roles/${id}`),
   },
-  activity: (q: Query = {}) => get<Page<Activity>>('/admin/activity', q),
+  activity: async (q: Query = {}) => {
+    const page = await get<Page<Activity>>('/admin/activity', q)
+    return { ...page, results: page.results.map((a) => (isOld(a) ? { ...a, module: 'news' as const } : a)) }
+  },
   notices: {
     list: () => get<Notice[]>('/admin/notifications'),
     readAll: () => post<null>('/admin/notifications/read'),
@@ -165,7 +179,7 @@ export const api = {
     home: (preview = false, lang: Lang = 'ar') => get<HomeConfig>(of('/public/home', lang), { preview: preview || undefined }),
     menus: (lang: Lang = 'ar') => get<Menus>(of('/public/menus', lang)),
     settings: () => get<PublicSettings>('/public/settings'),
-    terms: () => get<Term[]>('/public/taxonomies'),
+    terms: async () => newsTerms(await get<Term[]>('/public/taxonomies')),
     branches: () => get<Branch[]>('/public/branches'),
     media: (ids: string[]) => (ids.length ? get<Media[]>('/public/media', { ids: ids.join(',') }) : Promise.resolve([])),
     list: (type: ContentType, q: Query = {}) => get<Page<PublicItem>>(`/public/content/${type}`, q),
